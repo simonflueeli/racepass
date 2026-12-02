@@ -106,8 +106,9 @@ export function simulateBike(
 	const hasPower = athlete.ftpW !== null && athlete.ftpW > 0;
 	const ftp = hasPower ? (athlete.ftpW as number) : athlete.weightKg * B.noFtpWPerKg;
 	const flatW = roundW(ftp * factor);
-	// Climb cap follows the goal: pushing harder than default raises the cap in proportion.
-	const capBase = ftp * B.climbCapOfFtp[cat] * Math.max(1, factor / baseFactor);
+	// Climb cap is fixed by FTP (owner decision): a target goal pushes the flats, not the climbs.
+	const capBase = ftp * B.climbCapOfFtp[cat];
+	void baseFactor;
 	const mass = athlete.weightKg + B.bikeMassKg;
 	const cda = B.cdaM2[athlete.position];
 

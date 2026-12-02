@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { analyzeCourse, parseGpx } from './index';
+import { isAidName } from './course';
 import { mockupCourse } from './__fixtures__/helpers';
 import { makeLoopGpx, piecewise } from './__fixtures__/synthetic';
 
@@ -142,6 +143,56 @@ describe('analyzeCourse: edge cases', () => {
 		expect(c.sections.length).toBeLessThanOrEqual(8);
 		expect(c.sections.length).toBeGreaterThanOrEqual(3);
 		expect(c.sections.some((s) => s.kind === 'climb')).toBe(true);
+	});
+
+	it('keyword matching for aid-station names', () => {
+		for (const n of [
+			'Aid station 3',
+			'FEED ZONE',
+			'Verpflegung km 40',
+			'Ravitaillement',
+			'Water',
+			'Drinks',
+			'Food stop',
+			'Bike station'
+		])
+			expect(isAidName(n), n).toBe(true);
+		for (const n of ['Turnaround', 'Start', 'Church', 'Said hello', 'Summit'])
+			expect(isAidName(n), n).toBe(false);
+	});
+
+	it('with more than 10 waypoints, only aid-like names become aid stations', () => {
+		const names = [
+			'Aid 1',
+			'Feed zone',
+			...Array.from({ length: 10 }, (_, i) => `Corner ${i + 1}`)
+		];
+		const xml = makeLoopGpx({
+			name: 'Many wpts',
+			loopKm: 30,
+			loops: 1,
+			eleAt: () => 0,
+			waypoints: names.map((name, i) => ({ loopKm: 2 + i * 2.2, name }))
+		});
+		const c = analyzeCourse(parseGpx(xml));
+		expect(c.aidStations.map((a) => a.label)).toEqual(['Aid 1', 'Feed zone']);
+	});
+
+	it('with 10 or fewer waypoints, all of them become aid stations', () => {
+		const xml = makeLoopGpx({
+			name: 'Few wpts',
+			loopKm: 30,
+			loops: 1,
+			eleAt: () => 0,
+			waypoints: [
+				{ loopKm: 5, name: 'Turnaround' },
+				{ loopKm: 15, name: 'Aid 1' }
+			]
+		});
+		expect(analyzeCourse(parseGpx(xml)).aidStations.map((a) => a.label)).toEqual([
+			'Turnaround',
+			'Aid 1'
+		]);
 	});
 
 	it('ignores waypoints far from the course with a warning', () => {

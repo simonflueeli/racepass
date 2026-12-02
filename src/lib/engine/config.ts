@@ -1,8 +1,9 @@
 /**
  * All engine tuning constants (SI units: m, s, W, kg, m/s unless the name says otherwise).
- * Each constant: unit + one-line rationale. Calibrated so the mockup example (70.3, FTP 280 W,
- * swim 1:50/100 m, run threshold 4:25/km, 74 kg, TT bike, 2 × 45 km loops with ~1,080 m climbing)
- * predicts ≈ 4:56:00. Changing a value changes outputs: bump ENGINE_VERSION.
+ * Each constant: unit + one-line rationale. Physics uses typical age-group values (owner decision,
+ * M1 review): the mockup example (70.3, FTP 280 W, 2 × 45 km loops, ~1,080 m climbing) keeps the
+ * mockup's power, run and fuel targets and predicts ≈ 5:03 (see calibration.test.ts).
+ * Changing a value changes outputs: bump ENGINE_VERSION.
  */
 
 import type { DistanceType } from './types';
@@ -59,7 +60,21 @@ export const config = {
 		/** m. Waypoints farther than this from the track are not aid stations. */
 		aidSnapM: 250,
 		/** m. Aid stations closer than this along the track are duplicates. */
-		aidDedupeM: 200
+		aidDedupeM: 200,
+		/** Waypoint names that mark an aid station (case-insensitive substrings). */
+		aidKeywords: [
+			'aid',
+			'feed',
+			'verpflegung',
+			'ravito',
+			'ravitaillement',
+			'water',
+			'station',
+			'drink',
+			'food'
+		],
+		/** count. Files with at most this many waypoints use all of them as aid stations. */
+		aidAllWaypointsMax: 10
 	},
 
 	bike: {
@@ -67,10 +82,10 @@ export const config = {
 		gravity: 9.80665,
 		/** kg. Bike + bottles + kit added to rider weight (doc: weight + ~9 kg). */
 		bikeMassKg: 9,
-		/** dimensionless. Fast race tyres (latex/TPU tubes or tubeless) on good asphalt: 0.003–0.004. */
-		crr: 0.0033,
-		/** m². CdA: well-fitted TT position on a tri bike (calibrated to the mockup) vs road bike on drops. */
-		cdaM2: { tt: 0.22, road: 0.3 },
+		/** dimensionless. Typical age-grouper: race tyres on decent roads (owner decision, M1 review). */
+		crr: 0.004,
+		/** m². CdA: typical age-group TT position vs road bike on the drops (owner decision). */
+		cdaM2: { tt: 0.24, road: 0.32 },
 		/** fraction. Clean, waxed/lubed race drivetrain loses ~2%. */
 		drivetrainEfficiency: 0.98,
 		/** J/(kg·K). Specific gas constant of dry air. */
@@ -79,12 +94,12 @@ export const config = {
 		seaLevelPressurePa: 101325,
 		/**
 		 * Flat target as a fraction of FTP by distance: [conservative, default, max for target goal].
-		 * 70.3 default 0.75 (210 W at FTP 280, as in the mockup) gives IF ≈ 0.78 with capped climbs.
+		 * 70.3 default 0.75 (210 W at FTP 280, as in the mockup) gives IF ≈ 0.77 with capped climbs.
 		 */
 		intensity: {
 			sprint: [0.88, 0.92, 0.95],
 			olympic: [0.83, 0.86, 0.9],
-			'70.3': [0.72, 0.75, 0.79],
+			'70.3': [0.72, 0.75, 0.77],
 			full: [0.65, 0.68, 0.72]
 		} as Record<DistanceCategory, [number, number, number]>,
 		/** fraction of FTP. Climb cap by distance (doc: ≈ 0.89–0.91 × FTP for 70.3; 255 W at FTP 280). */
@@ -92,8 +107,8 @@ export const config = {
 			DistanceCategory,
 			number
 		>,
-		/** fraction of cap. Power ridden on the steep parts of a capped climb (riders sit on the cap). */
-		climbRideOfCap: 1.0,
+		/** fraction of cap. Power ridden on steep climb parts: just under the cap, which is a ceiling. */
+		climbRideOfCap: 0.96,
 		/** fraction. Climb parts flatter than this are ridden at the flat target, not the cap. */
 		climbCapMinGrade: 0.02,
 		/**
@@ -106,7 +121,7 @@ export const config = {
 		/** fraction of flat target. Last flat of a loop: ease off a little before the turn/T2. */
 		runInOfTarget: 0.95,
 		/** fraction of flat target. Spinning on descents: light pressure to keep legs moving. */
-		spinOfTarget: 0.6,
+		spinOfTarget: 0.5,
 		/** fraction. Steeper descent grades switch to spin (doc: grade < about −3%). */
 		spinBelowGrade: -0.03,
 		/** m/s. Above ~52 km/h extra watts buy almost no time: spin instead. */

@@ -21,6 +21,31 @@ describe('bike physics', () => {
 		expect(v).toBeLessThan(41);
 	});
 
+	// Plausibility spot checks with typical age-group values (CdA 0.24 m², 83 kg system mass).
+	it('spot check: flat TT at 200 W is about 36–38 km/h (sea level to ~400 m, 20 °C)', () => {
+		expect(config.bike.cdaM2.tt).toBe(0.24);
+		expect(config.bike.crr).toBe(0.004);
+		for (const ele of [0, 410]) {
+			const v = kmh(solveSpeed({ ...base, powerW: 200, rho: airDensity(ele, 20) }));
+			expect(v).toBeGreaterThanOrEqual(36);
+			expect(v).toBeLessThanOrEqual(38);
+		}
+	});
+
+	it('spot check: 90 km flat TT at 200 W takes about 2:22–2:30', () => {
+		const tS = 90000 / solveSpeed({ ...base, powerW: 200, rho: airDensity(410, 20) });
+		expect(tS).toBeGreaterThan(2 * 3600 + 22 * 60);
+		expect(tS).toBeLessThan(2 * 3600 + 30 * 60);
+	});
+
+	it('spot check: 6% climb at 250 W is about 15.5–17 km/h (≈ 960 m/h VAM at 3.0 W/kg system)', () => {
+		// Note: the review asked for 13–15 km/h. Physics says otherwise: at 250 W, 83 kg and 6%,
+		// gravity alone takes ~215 W at 4.4 m/s, so 13–15 km/h would mean only ~200–230 W.
+		const v = kmh(solveSpeed({ ...base, powerW: 250, grade: 0.06, rho: airDensity(500, 20) }));
+		expect(v).toBeGreaterThanOrEqual(15.5);
+		expect(v).toBeLessThanOrEqual(17);
+	});
+
 	it('more power → faster', () => {
 		expect(solveSpeed({ ...base, powerW: 250 })).toBeGreaterThan(solveSpeed(base));
 		expect(solveSpeed({ ...base, powerW: 150 })).toBeLessThan(solveSpeed(base));

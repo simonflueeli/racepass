@@ -376,6 +376,13 @@ function buildSections(pts: ProfilePoint[], loopEnds: number[]): Section[] {
 	return sections;
 }
 
+const AID_RE = new RegExp(`(^|[^a-z])(${C.aidKeywords.join('|')})`, 'i');
+
+/** True when a waypoint name looks like an aid station (a keyword at the start of a word). */
+export function isAidName(name: string): boolean {
+	return AID_RE.test(name);
+}
+
 function findAidStations(
 	gpx: ParsedGpx,
 	pts: ProfilePoint[],
@@ -383,7 +390,9 @@ function findAidStations(
 	warnings: string[]
 ): AidStation[] {
 	const found: AidStation[] = [];
+	const useAll = gpx.waypoints.length <= C.aidAllWaypointsMax;
 	for (const w of gpx.waypoints) {
+		if (!useAll && !isAidName(w.name)) continue;
 		let a = 0;
 		let any = false;
 		for (const end of loopEnds) {

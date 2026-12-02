@@ -3,8 +3,10 @@ import type { PageServerLoad } from './$types';
 import type { Prediction } from '#lib/engine-client.ts';
 import { getDb, getFiles } from '#lib/server/db/index.ts';
 import { getOwnedRace, requireUserOrLogin } from '#lib/server/guards.ts';
+import { hasRaceAccess } from '#lib/server/entitlements.ts';
 import { aidStationsFor, latestPlan, profileKey, readCourse } from '#lib/server/races.ts';
 import { sampleElevation } from '#lib/spark.ts';
+import { freePrediction } from '#lib/server/plans.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const user = requireUserOrLogin(event);
@@ -21,7 +23,9 @@ export const load: PageServerLoad = async (event) => {
 			date: race.date ?? '',
 			startTime: race.startTime
 		},
-		prediction: JSON.parse(plan.outputJson) as Prediction,
+		hasAccess: await hasRaceAccess(db, user.id, race.id),
+		// Free fields only: the stored row may hold a full plan (never send it from here).
+		prediction: freePrediction(JSON.parse(plan.outputJson) as Prediction),
 		planVersion: plan.version,
 		aidStations: await aidStationsFor(db, race.bikeCourseId),
 		course: course && {

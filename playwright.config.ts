@@ -3,14 +3,17 @@ import { defineConfig } from '@playwright/test';
 // e2e runs the built Worker under `wrangler dev` with a throwaway local D1/R2 state.
 // ENABLE_DEV_OUTBOX=1 (set here only, never in production) lets tests read magic links from
 // /api/dev/outbox; the mail/Google credentials are blanked so a developer's .dev.vars cannot
-// make tests send real email.
+// make tests send real email. The Stripe key is blanked too, so checkout uses the dev test
+// checkout (/dev/checkout) and never reaches Stripe.
 const STATE = '.wrangler/e2e-state';
 const vars = [
 	'ENABLE_DEV_OUTBOX:1',
 	'BETTER_AUTH_SECRET:e2e-only-secret-0123456789abcdef0123456789',
 	'RESEND_API_KEY:',
 	'GOOGLE_CLIENT_ID:',
-	'GOOGLE_CLIENT_SECRET:'
+	'GOOGLE_CLIENT_SECRET:',
+	'STRIPE_SECRET_KEY:',
+	'STRIPE_WEBHOOK_SECRET:'
 ]
 	.map((v) => `--var ${v}`)
 	.join(' ');

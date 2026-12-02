@@ -16,5 +16,15 @@ EMAIL_FROM=Pacecard <login@example.com>
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 
-# Local development and e2e ONLY. Exposes GET /api/dev/outbox. Never set in production.
+# Stripe (README, "Stripe setup"). Leave STRIPE_SECRET_KEY empty locally: with the dev gate open
+# (vite dev or ENABLE_DEV_OUTBOX=1) checkout then uses the test page /dev/checkout, no real payment.
+# Use test-mode keys (sk_test_…) and `stripe listen` to try the real Stripe Checkout locally.
+STRIPE_SECRET_KEY=
+STRIPE_WEBHOOK_SECRET=
+# Price ids (price_…): Race Pass EUR 19 and Season Pass EUR 49, one-time, tax behaviour inclusive.
+STRIPE_PRICE_RACE_PASS=
+STRIPE_PRICE_SEASON_PASS=
+
+# Local development and e2e ONLY. Exposes GET /api/dev/outbox and, without STRIPE_SECRET_KEY,
+# the test checkout. Never set in production.
 ENABLE_DEV_OUTBOX=1

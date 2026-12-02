@@ -1,4 +1,5 @@
 /** Transactional email. Resend over HTTP when configured; otherwise a console + dev outbox fallback. */
+import { isDevToolsEnabled } from './devtools';
 
 export interface OutboxItem {
 	to: string;
@@ -18,12 +19,7 @@ export function clearOutbox(): void {
 }
 
 /** The outbox is readable only in dev (`vite dev`) or when ENABLE_DEV_OUTBOX=1 (e2e, .dev.vars). */
-export function isOutboxEnabled(
-	isDev: boolean,
-	env: Pick<Env, 'ENABLE_DEV_OUTBOX'> | undefined
-): boolean {
-	return isDev || String(env?.ENABLE_DEV_OUTBOX) === '1';
-}
+export const isOutboxEnabled = isDevToolsEnabled;
 
 export function magicLinkContent(url: string): { subject: string; text: string; html: string } {
 	const safe = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');

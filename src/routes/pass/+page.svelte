@@ -4,20 +4,114 @@
 	import { resolve } from '$app/paths';
 	import AppShell from '#lib/components/app/AppShell.svelte';
 	import Cta from '#lib/components/app/Cta.svelte';
-	import { loadDraft } from '#lib/draft/store.ts';
+	import { clearDraft, loadDraft } from '#lib/draft/store.ts';
+	import { saveDraft } from '#lib/save-race.ts';
 	import { predictFromDraft } from '#lib/plan-flow.ts';
-	import { formatDuration } from '#lib/format.ts';
+	import { formatDate, formatDuration } from '#lib/format.ts';
+	import type { PageProps } from './$types';
+
+	type Kind = 'race_pass' | 'season_pass';
+
+	let { data }: PageProps = $props();
 
 	let choice = $state<'race' | 'season'>('race');
-	let freeTime = $state('');
+	let draftTime = $state('');
 	let note = $state('');
+	let error = $state('');
+	let needsDraft = $state(false);
+	let busy = $state(false);
+	let alreadyHave = $state(false);
+
+	const freeTime = $derived(
+		data.race?.totalS != null ? formatDuration(data.race.totalS) : draftTime
+	);
+	const hasAccess = $derived(data.hasAccess || alreadyHave);
+	const kind = $derived<Kind>(choice === 'race' ? 'race_pass' : 'season_pass');
+
+	function toLogin(k: Kind) {
+		const next = `/pass?checkout=${k}`;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- login lives outside the route types
+		return goto(`/login?next=${encodeURIComponent(next)}`);
+	}
+
+	/** Asks the server for a checkout URL (Stripe, or the dev test checkout) and goes there. */
+	async function startCheckout(k: Kind, raceId?: string) {
+		const res = await fetch('/api/checkout', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ kind: k, raceId })
+		}).catch(() => null);
+		if (!res) {
+			busy = false;
+			error = 'Could not reach the server. Try again.';
+			return;
+		}
+		if (res.status === 401) return void (await toLogin(k));
+		if (res.status === 409) {
+			busy = false;
+			alreadyHave = true;
+			note = 'You already have access';
+			return;
+		}
+		if (!res.ok) {
+			busy = false;
+			const body = (await res.json().catch(() => ({}))) as { message?: string };
+			error = body.message || 'Could not start checkout. Try again.';
+			return;
+		}
+		const { url } = await res.json<{ url: string }>();
+		location.href = url;
+	}
+
+	/** Saved race → checkout. Draft only → save it (signing in first if needed), then checkout. */
+	async function buy(k: Kind = kind, auto = false) {
+		busy = true;
+		error = note = '';
+		needsDraft = false;
+		if (data.race) return startCheckout(k, data.race.id);
+
+		const d = await loadDraft();
+		if (!d?.bikeGpx || !d.athlete) {
+			if (k === 'season_pass') return startCheckout(k);
+			busy = false;
+			needsDraft = true;
+			return;
+		}
+		if (!data.signedIn) return void (await toLogin(k));
+		const r = await saveDraft(d);
+		if (!r.ok) {
+			busy = false;
+			if (r.unauthenticated && !auto) return void (await toLogin(k));
+			error = r.message;
+			return;
+		}
+		await clearDraft();
+		// Keep the saved race in the URL, so returning from checkout shows it.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved path plus a query
+		await goto(`${resolve('/pass')}?race=${encodeURIComponent(r.id)}`, {
+			replaceState: true,
+			invalidateAll: true
+		});
+		return startCheckout(k, r.id);
+	}
 
 	onMount(async () => {
-		try {
-			const r = predictFromDraft(await loadDraft());
-			if (r) freeTime = formatDuration(r.prediction.totalS);
-		} catch {
-			// The paywall still works without a prediction.
+		if (!data.race) {
+			try {
+				const r = predictFromDraft(await loadDraft());
+				if (r) draftTime = formatDuration(r.prediction.totalS);
+			} catch {
+				// The paywall still works without a prediction.
+			}
+		}
+		// `?checkout=` (after sign-in, or from a link) starts the purchase right away, once.
+		const url = new URL(location.href);
+		const auto = url.searchParams.get('checkout');
+		if (auto === 'race_pass' || auto === 'season_pass') {
+			url.searchParams.delete('checkout');
+			history.replaceState(history.state, '', url.pathname + url.search);
+			choice = auto === 'race_pass' ? 'race' : 'season';
+			if (!data.hasAccess) void buy(auto, true);
 		}
 	});
 
@@ -84,7 +178,12 @@
 	</header>
 
 	<div class="px-6">
-		<div class="text-[13px] font-semibold text-accent-dark">
+		{#if data.race}
+			<div class="text-[13px] font-semibold text-muted" data-testid="pass-race">
+				{data.race.name}
+			</div>
+		{/if}
+		<div class="text-[13px] font-semibold text-accent-dark" data-testid="pass-prediction">
 			{freeTime ? `Your free prediction: ${freeTime}` : 'Your free prediction is ready'}
 		</div>
 		<h1 class="mt-2 num text-[52px] leading-[0.9] font-extrabold uppercase">
@@ -172,21 +271,54 @@
 	</div>
 
 	<div class="mt-auto px-4 pt-4 pb-6">
-		<Cta onclick={() => (note = 'Checkout opens soon')}>
-			{choice === 'race' ? 'Get Race Pass · €19' : 'Get Season Pass · €49'}
-		</Cta>
-		<p role="status" class="mt-2 min-h-5 text-center text-[13px] font-semibold text-accent-dark">
-			{note}
-		</p>
+		{#if hasAccess && data.race}
+			<div
+				role="status"
+				data-testid="already-have-access"
+				class="mb-3 rounded-2xl bg-white px-4 py-3 text-center text-sm font-semibold"
+			>
+				You already have access
+			</div>
+			<Cta href={resolve('/races/[id]', { id: data.race.id })}>Open my race plan</Cta>
+		{:else}
+			{#if data.seasonUntil && !data.race}
+				<p class="mb-3 text-center text-[13px] text-muted">
+					Your Season Pass is active until {formatDate(
+						new Date(data.seasonUntil).toISOString().slice(0, 10),
+						true
+					)}.
+				</p>
+			{/if}
+			<Cta onclick={() => void buy()} disabled={busy}>
+				{busy
+					? 'Opening checkout…'
+					: choice === 'race'
+						? 'Get Race Pass · €19'
+						: 'Get Season Pass · €49'}
+			</Cta>
+			<p role="status" class="mt-2 min-h-5 text-center text-[13px] font-semibold text-accent-dark">
+				{note}
+			</p>
+			{#if error}
+				<p role="alert" class="text-center text-xs font-medium text-[#B42318]">{error}</p>
+			{/if}
+			{#if needsDraft}
+				<p role="alert" class="text-center text-xs font-medium text-[#B42318]">
+					Build your race plan first, then get the Race Pass for it.
+					<a href={resolve('/plan/new')} class="underline">Start a plan</a>
+				</p>
+			{/if}
+		{/if}
 		<div class="mt-1 flex items-center justify-between px-1 text-xs text-muted">
 			<span>One-time payment. No subscription.</span>
-			<button
-				type="button"
-				onclick={() => (note = 'Restore opens with sign-in, coming soon')}
-				class="min-h-11 px-1 text-xs font-semibold text-[#3F4450] underline"
+			<!-- eslint-disable svelte/no-navigation-without-resolve -- login lives outside the route types -->
+			<a
+				href="/login?next=/races"
+				class="flex min-h-11 items-center px-1 text-xs font-semibold text-[#3F4450] underline"
 			>
 				Restore purchase
-			</button>
+			</a>
+			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</div>
 	</div>
 </AppShell>

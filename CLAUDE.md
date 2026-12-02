@@ -10,7 +10,20 @@ Collaborative copy: https://claude.ai/artifact/LkvUc52ba5mJhVa3SfkS2z
 
 ## Status
 
-Planning done, no code yet. Next: milestone M0 (scaffold) then M1 (engine). See "First tasks" in the doc.
+M0 (scaffold) done. In progress: M1 engine, M2 free flow, landing page.
+The engine contract is `src/lib/engine/types.ts` + the signatures in `src/lib/engine/index.ts`:
+change it only on purpose, since UI and server code depend on it.
+
+## Product decisions (owner)
+
+- Free tier shows finish time, likely range AND leg splits (swim/T1/bike/T2/run), as the landing
+  page pricing says. Per-section targets, fuel, cheer link and exports are paid.
+- MVP supports all distance types (sprint, olympic, 70.3, full, custom); marketing focuses on 70.3/full.
+- English only for MVP; keep copy in components simple to translate later.
+- Prices in EUR only for MVP.
+- Brand in the UI: "Pacecard"; paid unlock: "Race Pass" / "Season Pass".
+- Course map MVP: own SVG rendering of the route (no map tiles); MapLibre later if needed.
+- Node 22.17+ is required (SvelteKit 3). Use npm (not pnpm).
 
 ## Stack (decided)
 
@@ -23,7 +36,7 @@ Planning done, no code yet. Next: milestone M0 (scaffold) then M1 (engine). See 
 
 ## Conventions
 
-- `src/lib/engine/` is pure TypeScript: no Svelte, no DOM except the GPX parser's XML input, no
+- `src/lib/engine/` is pure TypeScript: no Svelte, no DOM (the GPX parser is string-based), no
   Cloudflare imports. It must run identically in the browser and the Worker. Deterministic; bump
   `ENGINE_VERSION` when outputs change.
 - All engine tuning constants live in `src/lib/engine/config.ts`.

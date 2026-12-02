@@ -1,0 +1,96 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import AppShell from '#lib/components/app/AppShell.svelte';
+	import AppHeader from '#lib/components/app/AppHeader.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+	let confirming = $state(false);
+	let busy = $state(false);
+	let error = $state('');
+
+	async function deleteAccount() {
+		busy = true;
+		error = '';
+		try {
+			const res = await fetch('/api/me', { method: 'DELETE' });
+			if (!res.ok) throw new Error();
+			window.location.assign('/');
+		} catch {
+			error = 'Could not delete your account. Please try again.';
+			busy = false;
+		}
+	}
+</script>
+
+<svelte:head><title>Account · Pacecard</title></svelte:head>
+
+<AppShell>
+	<AppHeader backHref={resolve('/races')} backLabel="Back to my races" />
+	<main class="px-6 pt-4 pb-8">
+		<h1 class="num text-[44px] leading-[0.95] font-extrabold uppercase">Account</h1>
+
+		<div class="mt-5 rounded-[20px] border border-line bg-card p-4">
+			<div class="text-xs font-semibold text-muted">Signed in as</div>
+			<div class="mt-1 text-base font-semibold break-all" data-testid="account-email">
+				{data.email}
+			</div>
+		</div>
+
+		<form method="POST" action="?/signOut" class="mt-4">
+			<button
+				type="submit"
+				class="h-12 w-full rounded-2xl border border-ink bg-card text-sm font-bold"
+			>
+				Sign out
+			</button>
+		</form>
+
+		<h2 class="mt-8 text-sm font-bold">Your data</h2>
+		<p class="mt-1 text-sm text-muted">
+			Download everything we store about you: races, plans, courses and your profile.
+		</p>
+		<a
+			href={resolve('/api/me/export')}
+			download
+			class="mt-3 flex h-12 w-full items-center justify-center rounded-2xl border border-line bg-card text-sm font-bold text-ink no-underline"
+		>
+			Download my data
+		</a>
+
+		<h2 class="mt-8 text-sm font-bold">Delete account</h2>
+		<p class="mt-1 text-sm text-muted">
+			Removes your account, races, courses and files for good. This cannot be undone.
+		</p>
+		{#if error}
+			<p role="alert" class="mt-2 text-xs font-medium text-[#B42318]">{error}</p>
+		{/if}
+		{#if confirming}
+			<div class="mt-3 grid grid-cols-2 gap-3">
+				<button
+					type="button"
+					onclick={() => (confirming = false)}
+					class="h-12 rounded-2xl border border-line bg-card text-sm font-bold"
+				>
+					Keep my account
+				</button>
+				<button
+					type="button"
+					onclick={deleteAccount}
+					disabled={busy}
+					class="h-12 rounded-2xl bg-[#B42318] text-sm font-bold text-white disabled:opacity-40"
+				>
+					Yes, delete everything
+				</button>
+			</div>
+		{:else}
+			<button
+				type="button"
+				onclick={() => (confirming = true)}
+				class="mt-3 h-12 w-full rounded-2xl border border-[#B42318] bg-card text-sm font-bold text-[#B42318]"
+			>
+				Delete account
+			</button>
+		{/if}
+	</main>
+</AppShell>

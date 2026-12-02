@@ -21,6 +21,28 @@ npm run lint && npm run check && npm run build
 npm run test:e2e # Playwright (run `npx playwright install` once first)
 ```
 
+## Accounts and local data (M3)
+
+Everything runs locally with no Cloudflare account, email or Google credentials:
+
+```sh
+cp .dev.vars.example .dev.vars          # local secrets/vars; never commit .dev.vars
+npx wrangler d1 migrations apply racepass --local   # creates the local D1 tables
+npm run dev                              # local D1 + R2 via the Cloudflare adapter's platform proxy
+```
+
+- Sign-in links: without `RESEND_API_KEY` the magic link is printed in the server console and kept
+  in an in-memory outbox readable at `GET /api/dev/outbox` (`?to=email`). The route returns 404
+  unless running `vite dev` or `ENABLE_DEV_OUTBOX=1` (set in `.dev.vars` and by the Playwright
+  web server only; never set it in production).
+- Google sign-in shows on `/login` only when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set.
+- Production secrets: `npx wrangler secret put BETTER_AUTH_SECRET` (also `BETTER_AUTH_URL`,
+  `RESEND_API_KEY`, `EMAIL_FROM`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`). Remote migrations:
+  `npx wrangler d1 migrations apply racepass --remote`.
+- Schema changes: edit `src/lib/server/db/schema.ts`, run `npm run db:generate`, commit `drizzle/`.
+- `npm run test:e2e` builds, applies migrations to a throwaway state in `.wrangler/e2e-state` and
+  runs the Worker with `wrangler dev` on port 4173.
+
 Other scripts: `npm run format`, `npm run db:generate` (Drizzle migrations),
 `npx wrangler types` (regenerate `worker-configuration.d.ts` after editing `wrangler.jsonc`).
 

@@ -7,13 +7,36 @@
 	import Cta from '#lib/components/app/Cta.svelte';
 	import SplitBar from '#lib/components/app/SplitBar.svelte';
 	import LockedTeaser from '#lib/components/app/LockedTeaser.svelte';
-	import { loadDraft } from '#lib/draft/store.ts';
+	import { clearDraft, loadDraft } from '#lib/draft/store.ts';
+	import { SAVE_NEXT, saveDraft } from '#lib/save-race.ts';
 	import { predictFromDraft, type PredictionResult } from '#lib/plan-flow.ts';
 	import { formatDate, formatDuration, formatHM } from '#lib/format.ts';
 
 	let result = $state.raw<PredictionResult | null>(null);
 	let raceLine = $state('');
 	let error = $state('');
+	let saving = $state(false);
+	let saveError = $state('');
+
+	/** Uploads the draft; signed-out users go through /login and come back with ?save=1. */
+	async function save(auto = false) {
+		saving = true;
+		saveError = '';
+		const d = await loadDraft();
+		const r = d ? await saveDraft(d) : null;
+		if (r?.ok) {
+			await clearDraft();
+			return void (await goto(resolve('/races/[id]', { id: r.id })));
+		}
+		saving = false;
+		if (r?.unauthenticated && !auto) {
+			// eslint-disable-next-line svelte/no-navigation-without-resolve -- login lives outside the route types
+			return void (await goto(`/login?next=${encodeURIComponent(SAVE_NEXT)}`));
+		}
+		saveError = r?.unauthenticated
+			? 'You are not signed in yet. Try again.'
+			: (r?.message ?? 'Could not save your race.');
+	}
 
 	onMount(async () => {
 		const d = await loadDraft();
@@ -25,6 +48,7 @@
 			raceLine = [d.race.name || 'Your race', formatDate(d.race.date, false)]
 				.filter(Boolean)
 				.join(' · ');
+			if (new URLSearchParams(location.search).get('save') === '1') void save(true);
 		} catch (e) {
 			error = e instanceof Error ? e.message : 'Could not compute the prediction.';
 		}
@@ -96,6 +120,17 @@
 
 		<div class="mt-auto px-4 pt-5 pb-7">
 			<Cta href={resolve('/pass')}>Get Race Pass · €19</Cta>
+			<button
+				type="button"
+				onclick={() => save()}
+				disabled={saving}
+				class="mt-3 flex h-12 w-full items-center justify-center rounded-2xl border border-ink bg-transparent text-sm font-bold text-ink disabled:opacity-40"
+			>
+				{saving ? 'Saving…' : 'Save race'}
+			</button>
+			{#if saveError}
+				<p role="alert" class="mt-2 text-xs font-medium text-[#B42318]">{saveError}</p>
+			{/if}
 			<p class="mt-3 px-1 text-xs text-muted">One-time payment. No subscription.</p>
 		</div>
 	{/if}

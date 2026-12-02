@@ -1,0 +1,84 @@
+/**
+ * Better Auth, created per request: on Workers the D1 binding comes from the request's env, so
+ * there is no module-level instance. Magic link (15 min, single use) plus optional Google.
+ */
+import { betterAuth } from 'better-auth';
+import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { magicLink } from 'better-auth/plugins';
+import { sveltekitCookies } from 'better-auth/svelte-kit';
+import { dev } from '$app/env';
+import { getRequestEvent } from '$app/server';
+import type { RequestEvent } from '@sveltejs/kit';
+import { getDb } from './db/index';
+import * as schema from './db/schema';
+import { getEnv } from './bindings';
+import { sendMagicLink } from './email';
+
+export const SESSION_MAX_AGE_S = 60 * 60 * 24 * 30;
+export const MAGIC_LINK_TTL_S = 15 * 60;
+
+export function isGoogleEnabled(env: Env = getEnv()): boolean {
+	return Boolean(env?.GOOGLE_CLIENT_ID && env?.GOOGLE_CLIENT_SECRET);
+}
+
+export function createAuth(origin: string) {
+	const env = getEnv();
+	const secret =
+		env?.BETTER_AUTH_SECRET || (dev ? 'pacecard-dev-only-secret-change-me-0123456789' : '');
+	if (!secret) throw new Error('BETTER_AUTH_SECRET is not set');
+	const baseURL = env?.BETTER_AUTH_URL || origin;
+	const secure = baseURL.startsWith('https://');
+
+	return betterAuth({
+		appName: 'Pacecard',
+		baseURL,
+		secret,
+		trustedOrigins: [new URL(baseURL).origin],
+		database: drizzleAdapter(getDb(), { provider: 'sqlite', schema }),
+		user: {
+			additionalFields: {
+				isAdmin: { type: 'boolean', defaultValue: false, input: false }
+			}
+		},
+		session: {
+			expiresIn: SESSION_MAX_AGE_S,
+			// Rolling: the expiry is pushed out when the session is used and older than a day.
+			updateAge: 60 * 60 * 24
+		},
+		advanced: {
+			useSecureCookies: secure,
+			defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', secure }
+		},
+		socialProviders: isGoogleEnabled(env)
+			? {
+					google: {
+						clientId: env.GOOGLE_CLIENT_ID!,
+						clientSecret: env.GOOGLE_CLIENT_SECRET!
+					}
+				}
+			: {},
+		plugins: [
+			magicLink({
+				expiresIn: MAGIC_LINK_TTL_S,
+				sendMagicLink: async ({ email, url }) => {
+					await sendMagicLink(email, url, env);
+				}
+			}),
+			sveltekitCookies(getRequestEvent)
+		]
+	});
+}
+
+export type Auth = ReturnType<typeof createAuth>;
+
+const perRequest = new WeakMap<Request, Auth>();
+
+/** One auth instance per request. */
+export function getAuth(event: Pick<RequestEvent, 'request' | 'url'>): Auth {
+	let a = perRequest.get(event.request);
+	if (!a) {
+		a = createAuth(event.url.origin);
+		perRequest.set(event.request, a);
+	}
+	return a;
+}

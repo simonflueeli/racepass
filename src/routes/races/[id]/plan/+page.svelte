@@ -1,0 +1,72 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+	import AppHeader from '#lib/components/app/AppHeader.svelte';
+	import AppShell from '#lib/components/app/AppShell.svelte';
+	import PredictionSummary from '#lib/components/app/PredictionSummary.svelte';
+	import BikeCard from '#lib/components/plan/BikeCard.svelte';
+	import DesktopPlan from '#lib/components/plan/DesktopPlan.svelte';
+	import LockedPlan from '#lib/components/plan/LockedPlan.svelte';
+	import PlanTabs from '#lib/components/plan/PlanTabs.svelte';
+	import RunCard from '#lib/components/plan/RunCard.svelte';
+	import TransitionCard from '#lib/components/plan/TransitionCard.svelte';
+	import { formatDate } from '#lib/format.ts';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+</script>
+
+<svelte:head><title>Race plan · {data.race.name} · Pacecard</title></svelte:head>
+
+{#if data.locked}
+	<LockedPlan {data} what="race plan" />
+{:else}
+	<!-- Phone layout -->
+	<div class="lg:hidden" data-testid="plan-mobile">
+		<AppShell>
+			<AppHeader backHref={resolve('/races/[id]', { id: data.race.id })} backLabel="Back to race">
+				{#snippet right()}
+					<span
+						class="rounded-md bg-ink px-2 py-[5px] text-[11px] font-bold tracking-[0.08em] text-white"
+					>
+						RACE PASS
+					</span>
+				{/snippet}
+			</AppHeader>
+
+			<PredictionSummary
+				prediction={data.plan}
+				raceLine={[data.race.name, formatDate(data.race.date, false)].filter(Boolean).join(' · ')}
+			/>
+			<!-- WEATHER SLOT (v1.1, F12): race-week banner goes here, between the legs and the bike card. -->
+
+			<section class="flex flex-col gap-2.5 px-4 pt-4" aria-label="Plan by leg">
+				<BikeCard {data} />
+				<RunCard {data} />
+				<TransitionCard {data} />
+			</section>
+
+			<div class="mt-auto grid grid-cols-2 gap-2 px-4 pt-3.5 pb-7">
+				<a
+					href={resolve('/races/[id]/fuel', { id: data.race.id })}
+					class="flex h-[54px] items-center justify-center rounded-2xl bg-accent text-[15px] font-bold text-ink no-underline"
+				>
+					Fuel plan
+				</a>
+				<button
+					type="button"
+					disabled
+					class="flex h-[54px] flex-col items-center justify-center rounded-2xl bg-ink px-2 text-[15px] leading-tight font-bold text-white disabled:opacity-50"
+				>
+					Share cheer link
+					<span class="text-[11px] font-medium">Coming soon</span>
+				</button>
+			</div>
+		</AppShell>
+	</div>
+
+	<!-- Desktop layout -->
+	<div class="hidden min-h-dvh bg-ground text-ink lg:block">
+		<PlanTabs raceId={data.race.id} active="plan" />
+		<DesktopPlan {data} />
+	</div>
+{/if}

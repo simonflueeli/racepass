@@ -26,6 +26,7 @@
 		startTime = data.race.startTime;
 	});
 
+	const passHref = $derived(`${resolve('/pass')}?race=${data.race.id}`);
 	const raceLine = $derived(
 		[data.race.name, formatDate(data.race.date, false)].filter(Boolean).join(' · ')
 	);
@@ -72,9 +73,11 @@
 	<AppHeader backHref={resolve('/races')} backLabel="Back to my races">
 		{#snippet right()}
 			<span
-				class="rounded-md border border-ink px-2 py-[5px] text-[11px] font-bold tracking-[0.08em]"
+				class="rounded-md border border-ink px-2 py-[5px] text-[11px] font-bold tracking-[0.08em] {data.hasAccess
+					? 'bg-ink text-white'
+					: ''}"
 			>
-				FREE PREDICTION
+				{data.hasAccess ? 'RACE PASS' : 'FREE PREDICTION'}
 			</span>
 		{/snippet}
 	</AppHeader>
@@ -104,12 +107,35 @@
 		</section>
 	{/if}
 
-	<LockedTeaser />
+	{#if data.hasAccess}
+		<nav class="flex flex-col gap-2.5 px-4 pt-5" aria-label="Your Race Pass">
+			<Cta href={resolve('/races/[id]/plan', { id: data.race.id })} arrow>Race plan</Cta>
+			<a
+				href={resolve('/races/[id]/fuel', { id: data.race.id })}
+				class="flex h-14 w-full items-center justify-center rounded-2xl bg-ink text-base font-bold text-white no-underline"
+			>
+				Fuel plan
+			</a>
+			<div class="grid grid-cols-2 gap-2.5">
+				{#each ['Export', 'Cheer link'] as soon (soon)}
+					<button
+						type="button"
+						disabled
+						class="h-12 rounded-2xl border border-line bg-card text-sm font-semibold text-muted disabled:cursor-not-allowed"
+					>
+						{soon} <span class="text-[11px] font-medium">· Coming soon</span>
+					</button>
+				{/each}
+			</div>
+		</nav>
+	{:else}
+		<LockedTeaser />
 
-	<div class="px-4 pt-5">
-		<Cta href={resolve('/pass')}>Get Race Pass · €19</Cta>
-		<p class="mt-3 px-1 text-xs text-muted">One-time payment. No subscription.</p>
-	</div>
+		<div class="px-4 pt-5">
+			<Cta href={passHref}>Get Race Pass · €19</Cta>
+			<p class="mt-3 px-1 text-xs text-muted">One-time payment. No subscription.</p>
+		</div>
+	{/if}
 
 	<form onsubmit={save} class="mx-4 mt-8 rounded-[20px] border border-line bg-card p-4">
 		<h2 class="text-sm font-bold">Race details</h2>

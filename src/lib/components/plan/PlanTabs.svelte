@@ -1,0 +1,66 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+
+	let { raceId, active }: { raceId: string; active: 'plan' | 'fuel' } = $props();
+
+	const tabBase = 'py-2.5 text-sm no-underline';
+	const on = 'font-semibold border-b-2 border-accent';
+	const off = 'font-medium text-muted';
+</script>
+
+<!-- Desktop top bar (shown from 1024 px up). Review and Cheer link arrive in later milestones. -->
+<nav
+	class="hidden items-center justify-between gap-4 border-b border-line bg-ground px-8 py-4 lg:flex"
+	aria-label="Race sections"
+	data-testid="plan-tabs"
+>
+	<div class="flex items-center gap-6">
+		<a href={resolve('/races')} class="flex items-center gap-2 text-[17px] font-bold no-underline">
+			<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+				<rect x="2" y="5" width="20" height="14" rx="3" fill="#0E1116" /><path
+					d="M6 15l3-6 3 4 2-2 4 4"
+					stroke="#FF5A1F"
+					stroke-width="2"
+					fill="none"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				/>
+			</svg>
+			Pacecard
+		</a>
+		<a
+			href={resolve('/races/[id]/plan', { id: raceId })}
+			class="{tabBase} {active === 'plan' ? on : off}"
+			aria-current={active === 'plan' ? 'page' : undefined}
+		>
+			Race plan
+		</a>
+		<a
+			href={resolve('/races/[id]/fuel', { id: raceId })}
+			class="{tabBase} {active === 'fuel' ? on : off}"
+			aria-current={active === 'fuel' ? 'page' : undefined}
+		>
+			Fuel
+		</a>
+		<span class="{tabBase} {off} opacity-60" aria-disabled="true" title="Coming soon">
+			Cheer link
+		</span>
+		<span class="{tabBase} {off} opacity-60" aria-disabled="true" title="Coming soon">Review</span>
+	</div>
+	<div class="flex items-center gap-2.5">
+		<button
+			type="button"
+			disabled
+			class="h-11 rounded-xl border border-line bg-card px-4 text-sm font-semibold disabled:opacity-50"
+		>
+			Export PDF &amp; sticker · Coming soon
+		</button>
+		<button
+			type="button"
+			disabled
+			class="h-11 rounded-xl bg-accent px-4 text-sm font-bold disabled:opacity-50"
+		>
+			Share cheer link · Coming soon
+		</button>
+	</div>
+</nav>

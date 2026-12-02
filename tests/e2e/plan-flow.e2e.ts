@@ -13,15 +13,20 @@ test('free flow: upload GPX, enter inputs, see predicted finish', async ({ page 
 	await page.getByLabel('Bike course GPX file').setInputFiles('tests/fixtures/small-loop.gpx');
 
 	await expect(page.getByText('BIKE · 2 LOOPS')).toBeVisible();
-	await expect(page.getByText('3 aid stations found')).toBeVisible();
+	// The real engine projects each of the 3 GPX waypoints onto both loops: 6 stations, all listed.
+	await expect(page.getByText('6 aid stations found on the course')).toBeVisible();
+	await expect(page.getByRole('button', { name: /Remove aid station at km/ })).toHaveCount(6);
+	await expect(page.getByRole('button', { name: 'Remove aid station at km 2.5' })).toBeVisible();
 	await page.screenshot({ path: 'test-results/step1-course.png', fullPage: true });
 
 	// Add and remove an aid station by km.
 	await page.getByLabel('Add aid station at kilometre').fill('7.3');
 	await page.getByRole('button', { name: 'Add', exact: true }).click();
-	await expect(page.getByText('4 aid stations found')).toBeVisible();
+	await expect(page.getByText('6 aid stations found on the course + 1 added by you')).toBeVisible();
+	await expect(page.getByRole('button', { name: /Remove aid station at km/ })).toHaveCount(7);
 	await page.getByRole('button', { name: /Remove aid station at km 7\.3/ }).click();
-	await expect(page.getByText('3 aid stations found')).toBeVisible();
+	await expect(page.getByText('6 aid stations found on the course')).toBeVisible();
+	await expect(page.getByRole('button', { name: /Remove aid station at km/ })).toHaveCount(6);
 
 	// Invalid file shows an inline error.
 	await page.getByLabel('Run course GPX file (optional)').setInputFiles({
@@ -52,6 +57,8 @@ test('free flow: upload GPX, enter inputs, see predicted finish', async ({ page 
 	const finish = page.getByTestId('finish-time');
 	await expect(finish).toHaveText(/^\d:\d\d:\d\d$/);
 	await expect(page.getByText(/likely \d:\d\d – \d:\d\d/)).toBeVisible();
+	await expect(page.getByText(/^T1 \d+:\d\d · T2 \d+:\d\d$/)).toBeVisible();
+	await expect(page.locator('main, body')).not.toContainText('NaN');
 	await expect(page.getByText('Test Triathlon 70.3 · 14 Jun')).toBeVisible();
 	await page.screenshot({ path: 'test-results/prediction.png', fullPage: true });
 

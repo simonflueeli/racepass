@@ -116,6 +116,15 @@
 			</p>
 		</section>
 
+		{#each result.course.warnings as w (w)}
+			<p
+				role="status"
+				class="mx-6 mt-4 rounded-xl bg-[#FFF4D6] px-3 py-2 text-xs font-medium text-[#7A4B00]"
+			>
+				{w}
+			</p>
+		{/each}
+
 		<LockedTeaser />
 
 		<div class="mt-auto px-4 pt-5 pb-7">

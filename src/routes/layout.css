@@ -1,0 +1,39 @@
+@import 'tailwindcss';
+
+@theme {
+	--color-ground: #f3f3ef;
+	--color-ink: #0e1116;
+	--color-accent: #ff5a1f;
+	--color-accent-dark: #c2410c;
+	--color-accent-soft: #ff8a5c;
+	--color-swim: #2f6bff;
+	--color-muted: #5c6170;
+	--color-line: #e4e4de;
+	--color-line-soft: #eeeee8;
+	--color-card: #ffffff;
+
+	--font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+	--font-display: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+	body {
+		margin: 0;
+		background: var(--color-ground);
+		color: var(--color-ink);
+		font-family: var(--font-sans);
+	}
+}
+
+/* Condensed display face with tabular figures, used for numbers and headings. */
+@utility font-display {
+	font-family: var(--font-display);
+	font-stretch: 72%;
+	font-variant-numeric: tabular-nums;
+}
+
+@utility num {
+	font-family: var(--font-display);
+	font-stretch: 72%;
+	font-variant-numeric: tabular-nums;
+}

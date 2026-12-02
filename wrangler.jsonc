@@ -1,0 +1,30 @@
+{
+	"$schema": "./node_modules/wrangler/config-schema.json",
+	"name": "racepass",
+	"compatibility_date": "2026-12-02",
+	"compatibility_flags": ["nodejs_als"],
+	"main": ".svelte-kit/cloudflare/_worker.js",
+	"assets": {
+		"binding": "ASSETS",
+		"directory": ".svelte-kit/cloudflare"
+	},
+	"workers_dev": true,
+	"preview_urls": true,
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "racepass",
+			// Replace with the id printed by `npx wrangler d1 create racepass`
+			"database_id": "REPLACE_ME",
+			"migrations_dir": "drizzle"
+		}
+	],
+	"r2_buckets": [
+		{
+			"binding": "FILES",
+			"bucket_name": "racepass-files"
+		}
+	]
+	// Daily race-week weather refresh (enable in M6):
+	// "triggers": { "crons": ["0 5 * * *"] }
+}

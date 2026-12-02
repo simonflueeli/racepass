@@ -185,6 +185,15 @@
 		hasSaved = false;
 	}
 
+	const foundCount = $derived(aid.filter((a) => a.source === 'gpx').length);
+	const addedCount = $derived(aid.length - foundCount);
+	const foundText = $derived(
+		(foundCount === 0
+			? 'No aid stations found on the course'
+			: `${foundCount} aid station${foundCount === 1 ? '' : 's'} found on the course`) +
+			(addedCount > 0 ? ` + ${addedCount} added by you` : '')
+	);
+
 	const std = $derived(distanceType === 'custom' ? null : raceDistances({ ...raceDetails() }));
 </script>
 
@@ -336,10 +345,7 @@
 				<div class="min-w-0 grow">
 					<div class="truncate text-sm font-semibold">{bikeFile.fileName}</div>
 					<div class="text-xs text-muted">
-						{aid.length === 0
-							? 'No aid stations found'
-							: `${aid.length} aid station${aid.length === 1 ? '' : 's'} found`} · tap the elevation profile
-						to add more
+						{foundText} · tap the elevation profile to add more
 					</div>
 				</div>
 			</div>
@@ -392,6 +398,16 @@
 			<GpxDrop label="Run course GPX file (optional)" onFile={onRun}>
 				Add run course <span class="font-normal text-muted">(optional)</span>
 			</GpxDrop>
+		{/if}
+		{#if runCourse}
+			{#each runCourse.warnings as w (w)}
+				<p
+					role="status"
+					class="rounded-xl bg-[#FFF4D6] px-3 py-2 text-xs font-medium text-[#7A4B00]"
+				>
+					Run course: {w}
+				</p>
+			{/each}
 		{/if}
 		{#if runError}
 			<p role="alert" class="rounded-xl bg-[#FDE8E6] px-3 py-2 text-sm font-medium text-[#B42318]">

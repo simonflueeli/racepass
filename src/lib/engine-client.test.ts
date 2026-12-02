@@ -1,24 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import * as client from './engine-client';
+import * as real from './engine/index';
 import type { AthleteInputs, RaceSetup } from './engine/types';
 
-const realParse = vi.fn();
-const realPredict = vi.fn();
-
-vi.mock('./engine/index', () => ({
-	parseGpx: (...a: unknown[]): unknown => realParse(...a),
-	analyzeCourse: () => {
-		throw new Error('not implemented');
-	},
-	standardDistances: () => {
-		throw new Error('not implemented');
-	},
-	predict: (...a: unknown[]): unknown => realPredict(...a)
-}));
-
-import { analyzeCourse, parseGpx, predict, standardDistances } from './engine-client';
-
-const gpx = readFileSync('tests/fixtures/small-loop.gpx', 'utf8');
+const gpx = readFileSync('tests/fixtures/bike-70.3-2loops.gpx', 'utf8');
 const athlete: AthleteInputs = {
 	swimPaceSPer100m: 110,
 	ftpW: 280,
@@ -28,81 +14,35 @@ const athlete: AthleteInputs = {
 	sweatLPerH: 0.9,
 	salty: false
 };
-const setup: RaceSetup = {
-	distanceType: '70.3',
-	swimM: 1900,
-	bikeM: 90000,
-	runM: 21097.5,
-	startTime: '08:00',
-	goal: { type: 'finish_strong' }
-};
 
-beforeEach(() => {
-	realParse.mockReset();
-	realPredict.mockReset();
-});
-
-describe('engine-client fallback', () => {
-	it('uses the fake when the real function throws "not implemented"', () => {
-		realParse.mockImplementation(() => {
-			throw new Error('not implemented');
-		});
-		const parsed = parseGpx(gpx);
-		expect(parsed.points.length).toBeGreaterThan(100);
-		expect(parsed.waypoints).toHaveLength(3);
+describe('engine-client', () => {
+	it('is the real engine', () => {
+		expect(client.parseGpx).toBe(real.parseGpx);
+		expect(client.analyzeCourse).toBe(real.analyzeCourse);
+		expect(client.standardDistances).toBe(real.standardDistances);
+		expect(client.predict).toBe(real.predict);
 	});
 
-	it('uses the real result when it works', () => {
-		const sentinel = { name: 'real', points: [], waypoints: [] };
-		realParse.mockReturnValue(sentinel);
-		expect(parseGpx('x')).toBe(sentinel);
-	});
-
-	it('rethrows any other error', () => {
-		realParse.mockImplementation(() => {
-			throw new Error('bad xml');
-		});
-		expect(() => parseGpx('x')).toThrow('bad xml');
-		realParse.mockImplementation(() => {
-			throw new Error('not implemented yet');
-		});
-		expect(() => parseGpx('x')).toThrow('not implemented yet');
-	});
-
-	it('falls back for the whole chain', () => {
-		realParse.mockImplementation(() => {
-			throw new Error('not implemented');
-		});
-		realPredict.mockImplementation(() => {
-			throw new Error('not implemented');
-		});
-		const course = analyzeCourse(parseGpx(gpx));
+	it('returns the real engine results for the 90 km fixture', () => {
+		const course = client.analyzeCourse(client.parseGpx(gpx));
 		expect(course.loops).toBe(2);
-		expect(course.aidStations).toHaveLength(3);
-		expect(course.gainM).toBeGreaterThan(50);
-		expect(course.sections.some((s) => s.kind === 'climb')).toBe(true);
-		expect(standardDistances('70.3')?.bikeM).toBe(90000);
-		expect(standardDistances('custom')).toBeNull();
-		const p = predict(course, setup, athlete);
-		expect(p.totalS).toBeGreaterThan(3 * 3600);
-		expect(p.totalS).toBeLessThan(8 * 3600);
-		expect(p.rangeS[0]).toBeLessThan(p.totalS);
-		expect(p.rangeS[1]).toBeGreaterThan(p.totalS);
+		expect(course.distanceM / 1000).toBeGreaterThan(88);
+		expect(course.distanceM / 1000).toBeLessThan(92);
+		const dist = client.standardDistances('70.3');
+		expect(dist?.bikeM).toBe(90000);
+		expect(client.standardDistances('custom')).toBeNull();
+		const setup: RaceSetup = {
+			distanceType: '70.3',
+			swimM: dist!.swimM,
+			bikeM: dist!.bikeM,
+			runM: dist!.runM,
+			startTime: '08:00',
+			goal: { type: 'target', timeS: 5 * 3600 }
+		};
+		const p = client.predict(course, setup, athlete);
+		expect(p).toEqual(real.predict(real.analyzeCourse(real.parseGpx(gpx)), setup, athlete));
+		expect(p.totalS).toBeGreaterThan(4 * 3600 + 54 * 60);
+		expect(p.totalS).toBeLessThan(5 * 3600 + 6 * 60);
 		expect(p.swimS + p.t1S + p.bikeS + p.t2S + p.runS).toBeCloseTo(p.totalS, 3);
-	});
-});
-
-describe('fake engine parsing', () => {
-	it('rejects non-GPX text', () => {
-		realParse.mockImplementation(() => {
-			throw new Error('not implemented');
-		});
-		expect(() => parseGpx('hello')).toThrow(/GPX/);
-	});
-	it('returns no points for a GPX without track', () => {
-		realParse.mockImplementation(() => {
-			throw new Error('not implemented');
-		});
-		expect(parseGpx('<gpx version="1.1"></gpx>').points).toHaveLength(0);
 	});
 });

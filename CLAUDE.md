@@ -10,7 +10,8 @@ Collaborative copy: https://claude.ai/artifact/LkvUc52ba5mJhVa3SfkS2z
 
 ## Status
 
-M0 (scaffold) done. In progress: M1 engine, M2 free flow, landing page.
+Done: M0 scaffold, landing page, M1 engine (1.0.1), M2 free flow. In progress: M3 accounts,
+wiring the free flow to the real engine (the fake fallback in `src/lib/dev/` is to be removed).
 The engine contract is `src/lib/engine/types.ts` + the signatures in `src/lib/engine/index.ts`:
 change it only on purpose, since UI and server code depend on it.
 
@@ -41,8 +42,11 @@ change it only on purpose, since UI and server code depend on it.
   `ENGINE_VERSION` when outputs change.
 - All engine tuning constants live in `src/lib/engine/config.ts`.
 - Units inside the engine are SI (m, s, W, kg, m/s); format only at the UI edge.
-- Every engine change needs fixture tests; the mockup example (FTP 280, swim 1:50/100 m, run
-  threshold 4:25/km, 70.3) must keep predicting ≈ 4:56:00.
+- Every engine change needs fixture tests. The mockup's numbers are illustrative and partly
+  physically inconsistent: realistic physics wins (CdA TT 0.24, Crr 0.004). The calibration test
+  (mockup athlete: FTP 280, swim 1:50/100 m, run threshold 4:25/km, 70.3, synthetic 2-loop course)
+  checks power targets, run paces, fuel rates and a 4:54–5:06 total (currently ≈ 5:03).
+- Fuel item `atS` is race clock; bike-leg views subtract the bike start time.
 - Full (paid) plans are computed and returned only server-side after an entitlement check.
   Entitlements are written only by the verified Stripe webhook.
 - Anonymous drafts live in IndexedDB until the user signs in.

@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pacecard – Export</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0E1116}a:hover{color:#C2410C}
+.num{font-family:'Archivo',sans-serif;font-stretch:72%;font-variant-numeric:tabular-nums}
+.mc{display:flex;flex-direction:column;justify-content:space-between;padding:4px 5px;border-left:1.5px solid #0E1116}
+.mk{font-size:7px;font-weight:700}
+.mb{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;font-size:17px;line-height:0.9}
+.act{display:flex;align-items:center;gap:14px;padding:14px 16px;border-top:1px solid #EEEEE8}
+.act b{font-size:14px}
+.act small{display:block;font-size:12px;color:#5C6170}
+.btn{min-height:40px;border:0;border-radius:11px;background:#0E1116;color:#FFFFFF;font:700 13px 'Inter',sans-serif;padding:0 14px;white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #F3F3EF; font-family: 'Inter', sans-serif; color: #0E1116; display: flex; flex-direction: column; overflow: hidden">
+
+  <header style="display: flex; align-items: center; padding: 14px 16px 0">
+    <a href="Plan.dc.html" aria-label="Back to race plan" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#0E1116" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+    </a>
+  </header>
+
+  <div style="padding: 0 24px">
+    <h1 class="num" style="margin: 0; font-size: 44px; line-height: 0.95; font-weight: 800; text-transform: uppercase">Take it<br>with you</h1>
+    <p style="margin: 8px 0 0; font-size: 14px; color: #5C6170">On the bike, on your phone, on paper.</p>
+  </div>
+
+  <div style="margin: 18px 16px 0; background: #E6E6E0; border-radius: 24px; padding: 22px 14px; display: flex; flex-direction: column; align-items: center; gap: 14px">
+    <div style="display: flex; width: 330px; height: 50px; background: #FFFFFF; border: 1.5px solid #0E1116; border-radius: 4px; overflow: hidden; box-shadow: 0 6px 14px rgba(14,17,22,0.12); transform: rotate(-2deg)">
+      <div style="width: 50px; background: #0E1116; color: #FFFFFF; padding: 4px 5px; display: flex; flex-direction: column; justify-content: space-between"><span class="mk" style="color: #FF8A5C">BIKE</span><span class="mb">205</span></div>
+      <div class="mc" style="flex: 17 1 0; border-left: 0"><span class="mk">0–17</span><span class="mb">210</span></div>
+      <div class="mc" style="flex: 9 1 0; background: #FF5A1F"><span class="mk">17–21</span><span class="mb">≤250</span></div>
+      <div class="mc" style="flex: 9 1 0"><span class="mk">21–30</span><span class="mb">SPIN</span></div>
+      <div class="mc" style="flex: 9 1 0"><span class="mk">30–36</span><span class="mb">205</span></div>
+      <div class="mc" style="flex: 9 1 0; background: #FF5A1F"><span class="mk">36–39</span><span class="mb">≤255</span></div>
+      <div class="mc" style="flex: 9 1 0"><span class="mk">39–45</span><span class="mb">200</span></div>
+    </div>
+    <div style="display: flex; gap: 12px; align-items: flex-end">
+      <div style="width: 150px; height: 46px; background: #FFFFFF; border: 1.5px solid #0E1116; border-radius: 4px; display: flex; overflow: hidden; box-shadow: 0 6px 14px rgba(14,17,22,0.12); transform: rotate(1.5deg)">
+        <div style="width: 38px; background: #0E1116; color: #FFFFFF; padding: 4px 5px"><span class="mk" style="color: #FF8A5C">RUN</span></div>
+        <div class="mc" style="flex: 1 1 0; border-left: 0"><span class="mk">0–5</span><span class="mb" style="font-size: 14px">4:58</span></div>
+        <div class="mc" style="flex: 1 1 0"><span class="mk">5–16</span><span class="mb" style="font-size: 14px">4:50</span></div>
+        <div class="mc" style="flex: 1 1 0; background: #FF5A1F"><span class="mk">16–21</span><span class="mb" style="font-size: 14px">4:42</span></div>
+      </div>
+      <div style="width: 58px; height: 58px; background: #FFFFFF; border: 1.5px solid #0E1116; border-radius: 6px; padding: 5px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 6px 14px rgba(14,17,22,0.12); transform: rotate(-3deg)"><span class="mk">TARGET</span><span class="mb" style="font-size: 20px">4:56</span></div>
+      <div style="width: 50px; height: 96px; background: #0E1116; border-radius: 10px; padding: 6px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; box-shadow: 0 6px 14px rgba(14,17,22,0.18)"><span class="mb" style="font-size: 16px; color: #FFFFFF">4:56</span><span style="height: 3px; background: #FF5A1F; border-radius: 2px; margin-top: 3px"></span></div>
+    </div>
+  </div>
+
+  <div style="margin: 14px 16px 0; background: #FFFFFF; border: 1px solid #E4E4DE; border-radius: 20px; overflow: hidden">
+    <div class="act" style="border-top: 0">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#0E1116" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M9 9v12" stroke-dasharray="2 2"/></svg>
+      <span style="flex-grow: 1"><b>Sticker sheet</b><small>Top tube, run, stem, transition · A4 PDF</small></span>
+      <button type="button" class="btn">Download</button>
+    </div>
+    <div class="act">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#0E1116" stroke-width="2" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 18h4"/></svg>
+      <span style="flex-grow: 1"><b>Lock-screen wallpaper</b><small>Splits and fuel cues at a glance</small></span>
+      <button type="button" class="btn">Save</button>
+    </div>
+    <div class="act">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#0E1116" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></svg>
+      <span style="flex-grow: 1"><b>Full race plan</b><small>2-page PDF to print or send your coach</small></span>
+      <button type="button" class="btn">Download</button>
+    </div>
+    <div class="act">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#C2410C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4-9 4z"/><path d="M3 12l9 4 9-4M3 17l9 4 9-4"/></svg>
+      <span style="flex-grow: 1"><b>Printed waterproof vinyl</b><small>Shipped in 3 days · [PRICE]</small></span>
+      <button type="button" class="btn" style="background: #FF5A1F; color: #0E1116">Order</button>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

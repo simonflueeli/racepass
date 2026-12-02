@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pacecard – Lock-screen wallpaper</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.num{font-family:'Archivo',sans-serif;font-stretch:68%;font-variant-numeric:tabular-nums}
+.k{font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase}
+.row{display:flex;justify-content:space-between;align-items:baseline;padding:8px 0;border-top:1px solid #262B33;font-size:13px;color:#C9CCD3}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #0E1116; font-family: 'Inter', sans-serif; color: #FFFFFF; display: flex; flex-direction: column; overflow: hidden; position: relative">
+
+  <svg width="390" height="300" viewBox="0 0 342 96" preserveAspectRatio="none" aria-hidden="true" style="position: absolute; left: 0; top: 150px">
+    <path d="M0 80 L20 78 L40 74 L55 60 L65 40 L75 36 L85 50 L100 70 L120 72 L140 66 L150 58 L160 62 L175 74 L190 76 L205 70 L215 52 L225 30 L235 26 L245 42 L260 64 L280 72 L300 70 L320 76 L342 80 L342 96 L0 96 Z" fill="#171B22"/>
+    <path d="M0 80 L20 78 L40 74 L55 60 L65 40 L75 36 L85 50 L100 70 L120 72 L140 66 L150 58 L160 62 L175 74 L190 76 L205 70 L215 52 L225 30 L235 26 L245 42 L260 64 L280 72 L300 70 L320 76 L342 80" fill="none" stroke="#FF5A1F" stroke-width="2" vector-effect="non-scaling-stroke"/>
+  </svg>
+
+  <div style="margin-top: 400px; padding: 0 28px; position: relative">
+    <div class="k" style="color: #FF8A5C">Rapperswil-Jona · 14 Jun</div>
+    <div class="num" style="font-size: 96px; line-height: 0.85; font-weight: 900; margin-top: 8px">4:56</div>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px">
+      <div><div style="height: 4px; background: #2F6BFF; border-radius: 2px"></div><div class="num" style="font-size: 26px; font-weight: 800; margin-top: 6px">0:35</div><div style="font-size: 11px; color: #A3A8B3">1:51 /100 m</div></div>
+      <div><div style="height: 4px; background: #FF5A1F; border-radius: 2px"></div><div class="num" style="font-size: 26px; font-weight: 800; margin-top: 6px">2:32</div><div style="font-size: 11px; color: #A3A8B3">205 W · climbs ≤250</div></div>
+      <div><div style="height: 4px; background: #FFFFFF; border-radius: 2px"></div><div class="num" style="font-size: 26px; font-weight: 800; margin-top: 6px">1:42</div><div style="font-size: 11px; color: #A3A8B3">4:58 → 4:50 → 4:42</div></div>
+    </div>
+    <div style="margin-top: 18px">
+      <div class="row"><span>Bike fuel</span><span style="color: #FFFFFF; font-weight: 600">80 g carbs / h · aid 1 at km 40</span></div>
+      <div class="row"><span>Run fuel</span><span style="color: #FFFFFF; font-weight: 600">gel km 7, 13 · cola from 17</span></div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

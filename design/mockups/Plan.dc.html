@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pacecard – Race plan</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0E1116}a:hover{color:#C2410C}
+.num{font-family:'Archivo',sans-serif;font-stretch:72%;font-variant-numeric:tabular-nums}
+.card{background:#FFFFFF;border:1px solid #E4E4DE;border-radius:20px;padding:16px}
+.seg{display:flex;align-items:center;justify-content:space-between;padding:9px 0;border-top:1px solid #EEEEE8;font-size:13px}
+.tag{font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase}
+</style>
+</helmet>
+<div style="width: 390px; height: 1180px; box-sizing: border-box; background: #F3F3EF; font-family: 'Inter', sans-serif; color: #0E1116; display: flex; flex-direction: column; overflow: hidden">
+
+  <header style="display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 0">
+    <a href="Inputs.dc.html" aria-label="Back to inputs" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center">
+      <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#0E1116" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>
+    </a>
+    <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.08em; background: #0E1116; color: #FFFFFF; border-radius: 6px; padding: 5px 8px">RACE PASS</span>
+    <button type="button" aria-label="Share plan" style="width: 44px; height: 44px; border: 0; background: transparent; display: flex; align-items: center; justify-content: center">
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#0E1116" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg>
+    </button>
+  </header>
+
+  <section style="padding: 6px 24px 0">
+    <div style="font-size: 13px; font-weight: 600; color: #5C6170">IRONMAN 70.3 Rapperswil-Jona · 14 Jun</div>
+    <div class="num" style="font-size: 92px; line-height: 0.9; font-weight: 800; letter-spacing: -0.02em; margin-top: 8px">4:56:00</div>
+    <div style="display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px">
+      <span style="font-weight: 600">Predicted finish</span>
+      <span style="color: #5C6170">· likely 4:50 – 5:04</span>
+    </div>
+
+    <div style="display: flex; gap: 2px; height: 14px; margin-top: 18px; border-radius: 4px; overflow: hidden" role="img" aria-label="Time split: swim 35 min, bike 2 h 32, run 1 h 42">
+      <span style="width: 40px; background: #2F6BFF"></span><span style="width: 5px; background: #B9B9B0"></span><span style="width: 176px; background: #FF5A1F"></span><span style="width: 3px; background: #B9B9B0"></span><span style="width: 118px; background: #0E1116"></span>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 10px">
+      <div><div class="tag" style="color: #2457E6">Swim</div><div class="num" style="font-size: 24px; font-weight: 800">0:35:00</div></div>
+      <div><div class="tag" style="color: #C2410C">Bike</div><div class="num" style="font-size: 24px; font-weight: 800">2:32:10</div></div>
+      <div><div class="tag">Run</div><div class="num" style="font-size: 24px; font-weight: 800">1:42:20</div></div>
+    </div>
+
+    <div style="display: flex; align-items: center; gap: 10px; margin-top: 16px; background: #E9EEFF; border-radius: 12px; padding: 10px 12px; font-size: 13px">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#1F3FA8" stroke-width="2" stroke-linecap="round"><path d="M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3M3 16h8"/></svg>
+      <span style="color: #1F3FA8"><b>Race-week update:</b> 22 °C, west wind 12 km/h. Climb 2 into the wind: plan adjusted.</span>
+    </div>
+  </section>
+
+  <section style="padding: 16px 16px 0; display: flex; flex-direction: column; gap: 10px">
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: baseline">
+        <span class="tag" style="color: #C2410C">Bike · 90 km</span>
+        <span style="font-size: 12px; color: #5C6170">NP 212 W · IF 0.76 · 35.6 km/h</span>
+      </div>
+      <div class="num" style="font-size: 40px; font-weight: 800; margin-top: 4px">205 W <span style="font-size: 16px; color: #5C6170">average</span></div>
+      <svg width="326" height="70" viewBox="0 0 342 96" preserveAspectRatio="none" role="img" aria-label="Course profile with power targets: higher on climbs, lower on descents" style="margin-top: 8px; display: block">
+        <rect x="0" y="0" width="55" height="96" fill="#FFF1EA"/><rect x="55" y="0" width="30" height="96" fill="#FFD3BF"/><rect x="85" y="0" width="120" height="96" fill="#FFF1EA"/><rect x="205" y="0" width="40" height="96" fill="#FFD3BF"/><rect x="245" y="0" width="97" height="96" fill="#FFF1EA"/>
+        <path d="M0 80 L20 78 L40 74 L55 60 L65 40 L75 36 L85 50 L100 70 L120 72 L140 66 L150 58 L160 62 L175 74 L190 76 L205 70 L215 52 L225 30 L235 26 L245 42 L260 64 L280 72 L300 70 L320 76 L342 80" fill="none" stroke="#0E1116" stroke-width="2.2"/>
+      </svg>
+      <div style="margin-top: 8px">
+        <div class="seg"><span><b>km 0–17</b> · flat, settle in</span><span class="num" style="font-size: 18px; font-weight: 800">210 W</span></div>
+        <div class="seg"><span><b>km 17–21</b> · climb 1</span><span class="num" style="font-size: 18px; font-weight: 800; color: #C2410C">cap 250 W</span></div>
+        <div class="seg"><span><b>km 21–30</b> · descent, eat here</span><span class="num" style="font-size: 18px; font-weight: 800">spin</span></div>
+        <div class="seg"><span><b>km 30–45</b> · rolling</span><span class="num" style="font-size: 18px; font-weight: 800">205 W</span></div>
+        <div class="seg"><span><b>Loop 2</b> · same targets</span><span style="font-size: 12px; color: #5C6170">−5 W if HR drifts</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display: flex; justify-content: space-between; align-items: baseline">
+        <span class="tag">Run · 21.1 km</span><span style="font-size: 12px; color: #5C6170">avg 4:51 /km</span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 10px">
+        <div style="background: #F3F3EF; border-radius: 12px; padding: 10px"><div style="font-size: 11px; color: #5C6170">km 0–5</div><div class="num" style="font-size: 24px; font-weight: 800">4:58</div><div style="font-size: 11px; color: #5C6170">hold back</div></div>
+        <div style="background: #F3F3EF; border-radius: 12px; padding: 10px"><div style="font-size: 11px; color: #5C6170">km 5–16</div><div class="num" style="font-size: 24px; font-weight: 800">4:50</div><div style="font-size: 11px; color: #5C6170">lock in</div></div>
+        <div style="background: #0E1116; color: #FFFFFF; border-radius: 12px; padding: 10px"><div style="font-size: 11px; color: #C9CCD3">km 16–21</div><div class="num" style="font-size: 24px; font-weight: 800">4:42</div><div style="font-size: 11px; color: #C9CCD3">empty it</div></div>
+      </div>
+    </div>
+
+    <div class="card" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 14px 16px">
+      <div><div class="tag" style="color: #2457E6">Swim</div><div class="num" style="font-size: 20px; font-weight: 800">1:51 /100 m</div></div>
+      <div><div class="tag" style="color: #5C6170">T1</div><div class="num" style="font-size: 20px; font-weight: 800">4:00</div></div>
+      <div><div class="tag" style="color: #5C6170">T2</div><div class="num" style="font-size: 20px; font-weight: 800">2:30</div></div>
+    </div>
+  </section>
+
+  <div style="margin-top: auto; padding: 14px 16px 28px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px">
+    <a href="Nutrition.dc.html" style="display: flex; align-items: center; justify-content: center; height: 54px; border-radius: 16px; background: #FF5A1F; color: #0E1116; font-weight: 700; font-size: 15px; text-decoration: none">Fuel plan</a>
+    <a href="Cheer.dc.html" style="display: flex; align-items: center; justify-content: center; height: 54px; border-radius: 16px; background: #0E1116; color: #FFFFFF; font-weight: 700; font-size: 15px; text-decoration: none">Share cheer link</a>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1180}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,259 @@
+# RacePass — Product & Technical Architecture
+
+As of 2026-12-02. Source of truth for collaboration: the Claude Doc
+https://claude.ai/artifact/LkvUc52ba5mJhVa3SfkS2z — this file is the repo copy for implementation.
+If the two disagree, update both.
+
+## Summary
+
+We build RacePass as one responsive web app (installable PWA) on Cloudflare, with light accounts, for about €5–10 per month in production. The product in the mockups is called **Pacecard**; **Race Pass** is its paid per-race unlock. It turns a race course GPX and a triathlete's training numbers into a race plan: predicted finish, bike power per section, run pacing, a fuel timeline, printable stickers, a lock-screen wallpaper, a public cheer link for family, and a post-race review.
+
+Key decisions:
+
+- **Accounts: yes, but only when needed.** The free finish-time prediction works without signing up. An account (passwordless email link) is required to buy a Race Pass, save races, use the cheer link and get the post-race review.
+- **Platform: web first, not app stores.** One SvelteKit app serves the phone screens, the desktop view, the cheer link and the landing page. Native wrappers can come later.
+- **Hosting: Cloudflare** (Workers, D1, R2, Cron). Free tier while building, Workers Paid ($5/month) at launch.
+- **Heavy work runs in the browser.** GPX and .FIT parsing, PDF stickers and the lock-screen image are made on the user's device.
+- **Payments through Stripe** (Checkout + Stripe Tax). Stripe is not a merchant of record, so we register for and file VAT ourselves; Stripe Tax computes and collects it.
+
+## What the prototype shows
+
+Mockups: `design/mockups/*.dc.html` (index in `design/mockups/canvas.json`), originally at
+https://claude.ai/artifact/4gMFN8ZnvsQw7aBMXu6Myh. 13 artboards: 10 phone screens (390 × 844), a desktop plan view, an A4 sticker sheet and a landing page. Worked example: IRONMAN 70.3 Rapperswil-Jona, 14 Jun 2027, FTP 280 W, swim 1:50/100 m, run threshold 4:25/km → predicted 4:56:00.
+
+| Screen (file) | Purpose | Key content and interactions |
+| --- | --- | --- |
+| 0 · Home (`Home`) | Returning user | Next-race card (countdown, plan time, elevation sparkline, weather/cheer chips); past races with review status or "Add .FIT"; avatar; "Plan a new race" |
+| 1 · Course upload (`Main`) | Step 1 of 2 | Race name, distance chip, date + start time; GPX upload; route map with aid stations; elevation profile; distance, climbing, key climbs; tap map to add aid stations; optional run course |
+| 2 · Athlete inputs (`Inputs`) | Step 2 of 2 | Goal finish strong / target time; swim pace; FTP; position TT/road; run threshold; weight; sweat rate; salty sweater; no-power-meter fallback |
+| Paywall (`Paywall`) | Conversion | Free prediction shown; Race Pass €19; Season Pass €49 / 12 months; one-time payment; restore purchase |
+| 3 · Race plan (`Plan`) | Core output | Finish + range (4:50–5:04); split bar; leg times; race-week weather banner; bike card (avg 205 W, NP 212, IF 0.76) with per-section power and climb caps; run in 3 blocks; swim pace, T1, T2; share |
+| 4 · Fuel plan (`Nutrition`) | Nutrition | 80 g carbs/h, 700 ml/h, 700 mg sodium/h; timeline from −3:00 through bike and run tied to km, aid stations, terrain; caffeine; over-drinking note; print sticker |
+| 5 · Cheer link (`Cheer`) | Public, no login | Clock times per spectator spot; "planned, not live"; add to calendar; send to family; "make your own plan" |
+| 6 · Review (`Review`) | After race | .FIT import; plan vs actual per leg/transition; climb power vs cap per loop; run pace per km and fade; advice; "model learns from N races" |
+| Export (`Export`) | Take-aways | Sticker sheet A4 PDF; lock-screen wallpaper; 2-page plan PDF; printed vinyl (price open) |
+| Lock screen (`LockScreen`) | Phone image | Target, legs with cues, fuel |
+| Sticker sheet (`Sticker`) | A4 print | Top tube 230×30 mm, run 150×28 mm, stem 50×50 mm, transition box 120×30 mm with T1 checklist |
+| Desktop plan (`Desktop`) | Wide view | Tabs plan/fuel/cheer/review; bike pacing chart per loop; section table (terrain, target, speed, split, cue); fuel list; cheer link copy |
+| Landing (`Landing`) | Marketing | Hero, 3 steps, features, pricing Free/€19/€49, FAQ, log in, not-affiliated disclaimer |
+
+Implied but not shown: sign-in, checkout, editing a built plan, aid-station editing, settings, data deletion, race-week email. Run course is optional, so the run plan must work from distance alone.
+
+## Features
+
+Tier: Free, Pass (Race Pass or Season Pass), Account, Public (no login).
+
+| ID | Feature | Tier | Release | Acceptance criteria |
+| --- | --- | --- | --- | --- |
+| F1 | Course upload and analysis | Free | MVP | GPX (track + optional waypoints) ≤ 10 MB; distance, climbing, route, elevation profile; loops and 3–8 sections per loop (flat, climb, descent, rolling); waypoints → aid stations |
+| F2 | Aid-station editing | Free | MVP | Add, move, delete by tapping the route or entering a km |
+| F3 | Race details | Free | MVP | Name, distance type (sprint, olympic, 70.3, full, custom), date, start time, timezone from course location |
+| F4 | Athlete inputs | Free | MVP | Swim pace, FTP / 20-min power / none, position, run threshold, weight, sweat rate, salt; goal; saved as profile for next race |
+| F5 | Free prediction | Free | MVP | Finish, range and leg splits within 2 s; no account |
+| F6 | Race Pass / Season Pass | Pass | MVP | €19 per race or €49 / 12 months; unlock within 10 s of payment; restore by signing in on any device |
+| F7 | Full race plan | Pass | MVP | Bike power + speed per section, climb caps, spin on descents, loop-2 rule; run 3 blocks; swim; T1/T2; desktop table; no power meter → speed targets |
+| F8 | Fuel plan | Pass | MVP | Carbs/fluid/sodium per hour; timeline placed on descents and aid stations, never on climbs; caffeine; fluid ≤ sweat rate |
+| F9 | Exports | Pass | MVP | A4 sticker PDF at true mm size, lock-screen PNG, 2-page plan PDF; all on device |
+| F10 | Cheer link | Public | MVP | Clock times per spectator spot, .ics, share sheet, OG preview; owner can disable; planned times only |
+| F11 | My races | Account | MVP | Next race countdown; past races with review status |
+| F12 | Race-week weather | Pass | v1.1 | From 7 days out; wind per section + heat adjust targets; email on change; banner |
+| F13 | Post-race review | Pass | v1.1 | .FIT upload; plan vs actual per leg; climbs vs cap; run pace per km + fade; 1–2 advice lines |
+| F14 | Personal calibration | Pass | v1.1 | Each review adjusts model factors; "learns from N races" |
+| F15 | Landing page | Public | MVP | Static, fast, sample plan, pricing, FAQ, legal pages |
+| F16 | Printed vinyl | Pass | Later | Print partner; price and partner open |
+| F17 | Watch / platform sync | Account | Later | Garmin or Strava import; push targets as workout |
+| F18 | Native apps | — | Later | Capacitor wrapper if store presence proves worth it |
+
+### Planning engine — starting models
+
+Defaults chosen so the mockup example reproduces. All constants in `src/lib/engine/config.ts`.
+
+- **Course:** resample every 50 m, smooth elevation over ~100 m, grade per point; climb = sustained grade > 3% for ≥ 400 m; loops found when the track passes the start again.
+- **Bike:** steady-state physics (Crr, gravity, aero drag with CdA by position, drivetrain loss, air density from altitude + temperature), solved for speed per section. Base intensity by distance (70.3 ≈ IF 0.75–0.78); climbs capped ≈ 0.9 × FTP; spin on fast descents. Mockup: FTP 280 → 205 W avg, 250 W cap, 2:32:10.
+- **Run:** race pace from threshold + distance (70.3 ≈ 1.10 × threshold pace); blocks hold back / lock in / empty it (+2%, 0%, −3%). Mockup: 4:25 → 4:51 avg, 1:42:20.
+- **Swim:** ≈ CSS + 1 s/100 m. Transitions: defaults by distance (70.3: T1 4:00, T2 2:30), editable.
+- **Range:** ≈ ±2.5% around prediction, narrowed by calibration.
+- **Fuel:** carbs/h by distance + intensity (70.3 bike 80 g); fluid = min(sweat rate, 0.8 L/h); sodium 700 mg/h (salty 1,000). Product library: gel 25 g, bar 40 g, bottle mix 60 g, cola.
+- **Cheer times:** race start + cumulative planned splits at spectator points (swim exit, end of each bike loop, T2, each run lap, finish).
+
+## User accounts: yes, deferred until they pay or save
+
+Needed for: purchases across devices + restore; My races; calibration history; weather email; cheer link ownership.
+
+Flow is **anonymous first**:
+
+| Stage | Identity | Where data lives |
+| --- | --- | --- |
+| Upload, inputs, free prediction | None | Browser (IndexedDB); only the processed profile is sent for prediction |
+| "Get Race Pass" or "Save race" | Email magic link (Google optional) | Draft uploaded and attached to the account |
+| After | Session cookie, 30 days, renewed on use | Server (D1 + R2) |
+
+Auth: Better Auth (magic-link plugin, Google; Drizzle adapter on D1). Email via Resend. HttpOnly, Secure, SameSite=Lax cookie; no tokens in localStorage. Roles: user, admin flag.
+Rejected: no accounts (licence keys, no history); hosted auth like Clerk/Auth0 (extra vendor and cost).
+
+## Technical architecture
+
+```
+┌──────────── Athlete's browser · PWA ────────────┐   ┌── Family's browser ──┐
+│ Svelte UI          │ Planning engine (TS)       │   │ cheer page, .ics,    │
+│ File parsers       │ Exports (PDF, PNG)         │   │ share sheet          │
+└───────────────┬─────────────────────────────────┘   └──────────┬───────────┘
+                │ profile + inputs (JSON)                        │ GET /c/:slug
+┌───────────────▼──── Cloudflare Worker · SvelteKit ─────────────▼───────────┐
+│ SSR pages │ API routes (shared engine) │ Better Auth │ Cron (race week)    │
+└───────────────┬───────────────────────────────────────┬────────────────────┘
+      ┌─────────▼─────────┐                 ┌───────────▼──────────────────────┐
+      │ D1 (SQLite) · R2  │                 │ Stripe · Resend · MET Norway ·   │
+      │ (EU jurisdiction) │                 │ OpenFreeMap tiles (browser)      │
+      └───────────────────┘                 └──────────────────────────────────┘
+```
+
+The same engine code runs in the browser (instant feedback) and in the Worker (stored, paid plan — the full plan is never computed for someone who has not paid). Stripe Checkout is a hosted payment page and confirms via webhook to the Worker.
+
+Main flows:
+
+1. **Free prediction:** browser parses GPX, resamples, `POST /api/predict` with profile + inputs; nothing stored.
+2. **Save and buy:** magic-link sign in → draft (raw GPX + inputs) uploaded to R2/D1 → Stripe Checkout → webhook writes entitlement → Worker computes full plan, stores a plan version.
+3. **Race day:** plan, fuel and exports cached by the service worker, open offline; cheer page rendered by the Worker from the stored plan.
+4. **Race week:** cron fetches forecast for races 0–7 days out, recomputes with wind + heat, saves new plan version, emails if targets moved.
+5. **After race:** browser decodes .FIT, sends per-leg/climb/km summary; Worker writes review and updates calibration.
+
+## Technology stack and costs
+
+Prices approximate from memory — verify before launch.
+
+| Layer | Choice | Why | Cost |
+| --- | --- | --- | --- |
+| Language | TypeScript everywhere | Engine shared by browser and Worker | Free |
+| Framework | SvelteKit + `@sveltejs/adapter-cloudflare` | SSR for landing/cheer (previews, SEO), small bundles, form actions | Free |
+| Styling | Tailwind CSS v4 with mockup tokens | ground #F3F3EF, ink #0E1116, accent #FF5A1F, swim #2F6BFF; Archivo (condensed, 72% stretch) for numbers, Inter for text | Free |
+| PWA | Manifest + service worker (vite-plugin-pwa) | Home-screen install, offline race day | Free |
+| Hosting/API | Cloudflare Workers (assets + SSR + API in one Worker) | Free tier allows commercial use | Free → $5/mo Workers Paid at launch |
+| Database | Cloudflare D1 + Drizzle ORM | Relational, typed migrations, zero ops | Included |
+| Files | Cloudflare R2 | GPX, course JSON, opt-in .FIT; no egress fees | 10 GB free |
+| Jobs | Cloudflare Cron Triggers | Daily weather refresh | Included |
+| Auth | Better Auth | See above | Free |
+| Email | Resend | Magic links, weather updates | Free ≈ 3,000/month |
+| Payments | Stripe Checkout + Stripe Tax | Hosted checkout (cards, Apple/Google Pay, TWINT), receipts, refunds, webhooks; Stripe Tax computes VAT | ≈ 1.5–3% + €0.25 per sale + ≈ 0.5% Stripe Tax |
+| Weather | MET Norway Locationforecast | Free, global, commercial OK with attribution; needs identifying User-Agent | Free |
+| Map | MapLibre GL JS + OpenFreeMap | No key, no fees | Free |
+| GPX | Own parser (DOMParser) in engine | Simple XML, no dependency | Free |
+| .FIT | `@garmin/fitsdk` in browser | Official decoder, multisport | Free |
+| PDF/images | SVG layouts → pdf-lib + svg2pdf.js; canvas → PNG | Exact mm sizes, no server cost | Free |
+| Charts | Plain SVG components | Match the mockups | Free |
+| Validation | Zod | Shared API + engine schemas | Free |
+| Tests | Vitest, Playwright | Engine fixture tests | Free |
+| CI/CD | GitHub Actions → Wrangler; preview per PR | | Free |
+| Monitoring | Sentry free; Cloudflare Web Analytics (cookieless) | No consent banner | Free |
+| Domain | e.g. pacecard.app | Cheer links | ≈ $15/year |
+
+Alternatives rejected: Next.js on Vercel + Supabase (Vercel Hobby excludes commercial use, Supabase free pauses when idle); native apps (two codebases, store fees).
+
+## Data model and API
+
+Fourteen D1 tables (four from Better Auth). Bulky files in R2 by key. Plans stored as versioned JSON.
+
+| Table | Key columns | Notes |
+| --- | --- | --- |
+| user, session, account, verification | Better Auth | Email, name, Google link, magic-link tokens |
+| athlete_profile | user_id, swim_pace_s_per_100m, ftp_w, position, run_threshold_s_per_km, weight_kg, sweat_l_per_h, salty, updated_at | Prefills next race |
+| course | id, user_id, sport (bike/run), r2_gpx_key, r2_profile_key, distance_m, gain_m, loops, start_lat, start_lon, bbox | Profile JSON = resampled points + sections |
+| aid_station | id, course_id, km, label, source (gpx/user) | Editable |
+| race | id, user_id, name, distance_type, date, start_time, timezone, bike_course_id, run_course_id, goal_type, goal_time_s, status | One per event |
+| plan | id, race_id, version, engine_version, inputs_json, weather_json, output_json, created_at | Latest shown; history kept |
+| entitlement | id, user_id, kind (race_pass/season_pass), race_id (null for season), valid_until, stripe_checkout_session_id, status | Written only by webhook |
+| cheer_link | slug, race_id, enabled, athlete_display_name, created_at | Public read |
+| race_result | id, race_id, source (fit), legs_json, climbs_json, run_km_json, imported_at | Summary only |
+| calibration | user_id, bike_factor, run_fade_factor, swim_factor, races_count, updated_at | Updated per review |
+| weather_check | race_id, fetched_at, forecast_json, changed_targets | Audit |
+
+Paid access rule: full plan only if an active entitlement for that race_id exists, or a season pass with `valid_until` in the future; otherwise the server returns only the prediction fields.
+
+| Method and path | Auth | Purpose |
+| --- | --- | --- |
+| POST /api/predict | None | Profile + inputs → prediction; stateless, rate limited |
+| /api/auth/* | — | Better Auth |
+| POST /api/races | User | Create race from local draft |
+| GET, PATCH, DELETE /api/races/:id | Owner | Read, edit details/aid stations, delete |
+| POST /api/races/:id/plan | Owner | Recompute; full plan if entitled |
+| POST /api/checkout | User | Stripe Checkout Session for race_pass (race_id) or season_pass |
+| POST /api/webhooks/stripe | Signature | Verify, write entitlement idempotently, handle refunds |
+| PUT /api/races/:id/cheer | Owner, entitled | Enable/disable; returns slug |
+| GET /c/:slug, /c/:slug.ics, /c/:slug/og.png | Public | Cheer page, calendar, preview image |
+| POST /api/races/:id/result | Owner, entitled | .FIT summary → review + calibration |
+| GET /api/me/export, DELETE /api/me | User | GDPR export and deletion |
+| Cron daily 05:00 UTC | System | Races 0–7 days out: forecast, recompute, email |
+
+## Security, privacy, performance, operations
+
+- **Privacy (GDPR, Swiss revDSG):** minimal data; raw .FIT on device by default; D1/R2 EU jurisdiction; export + deletion; privacy policy and terms before launch; cookieless analytics.
+- **Cheer link:** planned times + first name only; slug = name + 4 random chars; owner can disable; `noindex`.
+- **Payments:** entitlements only from the verified Stripe webhook (checkout.session.completed, charge.refunded); idempotent on Stripe event id.
+- **Auth:** HttpOnly cookies; SvelteKit CSRF protection; magic links 15 min, single use; rate limits on sign-in and /api/predict.
+- **Uploads:** GPX ≤ 10 MB parsed in browser; server accepts the processed profile (Zod, capped point count) + raw file for storage.
+- **Performance:** prediction < 2 s on mid-range phone; landing LCP < 2 s on 4G; < 200 KB JS on first app load.
+- **Offline:** plan, fuel and exports cached by service worker.
+- **Reliability:** deterministic, versioned engine (`engine_version` per plan); recompute creates a new version.
+- **Accessibility:** 4.5:1 contrast, real buttons/labels, 44 px targets.
+- **Ops:** Sentry; D1 Time Travel (30 days); preview env per PR; deploy main after tests.
+- **Legal:** keep "not affiliated with IRONMAN or any race organiser"; no race logos.
+
+## Implementation plan
+
+Engine first, then the free flow, then money. Each milestone ends deployed.
+
+```
+racepass/
+  CLAUDE.md
+  docs/architecture.md
+  design/mockups/               13 .dc.html artboards + canvas.json
+  src/lib/engine/               pure TS: gpx, course, bike, run, swim, fuel, cheer, config.ts
+  src/lib/engine/__fixtures__/  sample GPX + expected outputs
+  src/lib/components/           Svelte UI
+  src/lib/export/               sticker PDF, plan PDF, lock-screen PNG
+  src/lib/server/               db (Drizzle schema), auth, stripe, weather, email
+  src/routes/                   (marketing) landing, (app) races, c/[slug], api/
+  drizzle/                      migrations
+  wrangler.toml                 D1, R2, cron bindings
+  tests/e2e/                    Playwright
+```
+
+1. **M0 · Foundation:** SvelteKit + TS + Tailwind tokens, Worker with D1/R2 bindings, Vitest, Playwright, GitHub Actions deploy, domain.
+2. **M1 · Engine:** GPX parser, resampling, sections + loops, bike physics, run/swim, prediction + range. Gate: Rapperswil example reproduces 4:56:00 ± 1 min and the mockup's section targets.
+3. **M2 · Free flow:** screens 1, 2, free prediction, IndexedDB draft, landing page. Gate: stranger gets a prediction in < 3 min on a phone.
+4. **M3 · Accounts:** Better Auth, claim draft, My races, athlete profile.
+5. **M4 · Payments + full plan:** Stripe Checkout/webhook, entitlements, paywall, plan, fuel, desktop. Gate: real €19 purchase unlocks on a second device.
+6. **M5 · Exports + cheer link:** sticker PDF, plan PDF, lock-screen PNG, cheer page, .ics, OG image, PWA offline.
+7. **Launch:** legal pages, export/deletion, Sentry, Workers Paid.
+8. **M6 · Weather (v1.1).**
+9. **M7 · Review + calibration (v1.1).**
+
+First tasks:
+
+- [ ] Confirm product name and domain
+- [ ] Create GitHub repo, Cloudflare account, D1 database, R2 bucket
+- [ ] Scaffold SvelteKit with Cloudflare adapter and Tailwind tokens
+- [ ] Get a real bike course GPX (ideally Rapperswil-Jona) as first engine fixture
+- [ ] Write engine types (Course, Section, AthleteInputs, Plan) and GPX parser with tests
+- [ ] Open Stripe (with Stripe Tax) and Resend accounts; clarify VAT registration (Swiss VAT, EU non-Union OSS) with an accountant
+
+## Open questions and risks
+
+Open questions:
+
+- Brand: Pacecard (mockups) vs RacePass (folder) — Race Pass is the paid tier. Domain availability?
+- Prices in EUR only, or CHF too?
+- Does the free prediction show leg splits or only the finish time? (Paywall shows only finish.)
+- Sprint/Olympic in MVP, or 70.3 and full only?
+- Printed vinyl: partner, price, countries?
+- German as well as English at launch?
+
+| Risk | Effect | Mitigation |
+| --- | --- | --- |
+| Prediction accuracy | Trust lost if off by 10+ min | Calibrate on 10–20 real races before launch; show range; per-athlete calibration |
+| GPX without/noisy elevation | Wrong climbs and targets | Smoothing; warn; later DEM fill |
+| Health/safety advice | Liability | Conservative defaults, "test in training", terms |
+| Worker CPU limit on free plan (10 ms) | Plan computation fails | Parse in browser; send resampled profile; Workers Paid before launch |
+| VAT duties without a merchant of record | Back taxes or penalties | Stripe Tax collects the right rate; register for EU non-Union OSS (and Swiss VAT over threshold) before launch |
+| Weather API terms change | Race-week update breaks | Provider behind one interface; Open-Meteo paid fallback |
+| Race brand trademarks | Legal letters | Disclaimer, no logos, user-typed race names |

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pacecard – Website</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Inter:wght@400..700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0E1116}a:hover{color:#C2410C}
+.num{font-family:'Archivo',sans-serif;font-stretch:70%;font-variant-numeric:tabular-nums}
+.wrap{max-width:1200px;margin:0 auto;padding:0 32px;box-sizing:border-box}
+.h2{font-family:'Archivo',sans-serif;font-stretch:70%;font-weight:800;text-transform:uppercase;font-size:56px;line-height:0.92;margin:0}
+.card{background:#FFFFFF;border:1px solid #E4E4DE;border-radius:24px;padding:24px;box-sizing:border-box}
+.mc{display:flex;flex-direction:column;justify-content:space-between;padding:6px 8px;border-left:2px solid #0E1116}
+.mk{font-size:10px;font-weight:700}
+.mb{font-family:'Archivo',sans-serif;font-stretch:68%;font-weight:900;font-size:30px;line-height:0.9}
+</style>
+</helmet>
+<div style="background: #F3F3EF; font-family: 'Inter', sans-serif; color: #0E1116">
+
+  <nav class="wrap" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding-top: 20px; padding-bottom: 20px">
+    <div style="display: flex; align-items: center; gap: 8px">
+      <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="3" fill="#0E1116"/><path d="M6 15l3-6 3 4 2-2 4 4" stroke="#FF5A1F" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span style="font-weight: 700; font-size: 18px">Pacecard</span>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 24px; font-size: 14px; font-weight: 500">
+      <a href="#how" style="text-decoration: none">How it works</a>
+      <a href="#pricing" style="text-decoration: none">Pricing</a>
+      <a href="#faq" style="text-decoration: none">FAQ</a>
+      <a href="Home.dc.html" style="text-decoration: none; font-weight: 600">Log in</a>
+      <a href="Main.dc.html" style="text-decoration: none; background: #0E1116; color: #FFFFFF; border-radius: 12px; padding: 12px 18px; font-weight: 700">Plan my race</a>
+    </div>
+  </nav>
+
+  <header class="wrap" style="display: flex; flex-wrap: wrap; gap: 48px; align-items: center; padding-top: 48px; padding-bottom: 72px">
+    <div style="flex: 1 1 480px; min-width: 0">
+      <div style="display: inline-flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; background: #FFFFFF; border: 1px solid #E4E4DE; border-radius: 999px; padding: 6px 12px">
+        <span style="width: 8px; height: 8px; border-radius: 50%; background: #FF5A1F"></span>For 70.3 and full-distance triathletes
+      </div>
+      <h1 class="num" style="margin: 20px 0 0; font-size: 112px; line-height: 0.86; font-weight: 900; text-transform: uppercase; letter-spacing: -0.01em">Your race,<br>planned to<br><span style="color: #C2410C">the watt.</span></h1>
+      <p style="margin: 24px 0 0; font-size: 19px; line-height: 1.5; color: #3F4450; max-width: 520px">Upload any course GPX. Get bike targets for every climb, a fuel timeline matched to the aid stations, and stickers for your top tube.</p>
+      <div style="display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px">
+        <a href="Main.dc.html" style="display: inline-flex; align-items: center; gap: 10px; height: 58px; padding: 0 24px; border-radius: 16px; background: #FF5A1F; color: #0E1116; font-weight: 700; font-size: 16px; text-decoration: none">Upload a GPX, it's free
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="#0E1116" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a href="Plan.dc.html" style="display: inline-flex; align-items: center; height: 58px; padding: 0 22px; border-radius: 16px; border: 1px solid #C9C9C1; font-weight: 700; font-size: 16px; text-decoration: none">See a sample plan</a>
+      </div>
+      <div style="margin-top: 20px; font-size: 13px; color: #5C6170">Any race · any watch · free finish-time prediction</div>
+    </div>
+
+    <div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+      <div style="background: #0E1116; color: #FFFFFF; border-radius: 28px; padding: 28px">
+        <div style="font-size: 13px; color: #A3A8B3">IRONMAN 70.3 Rapperswil-Jona · sample plan</div>
+        <div class="num" style="font-size: 104px; line-height: 0.85; font-weight: 900; margin-top: 12px">4:56:00</div>
+        <div style="display: flex; gap: 3px; height: 12px; margin-top: 20px; border-radius: 4px; overflow: hidden"><span style="flex: 35 1 0; background: #2F6BFF"></span><span style="flex: 4 1 0; background: #3A404A"></span><span style="flex: 152 1 0; background: #FF5A1F"></span><span style="flex: 2.5 1 0; background: #3A404A"></span><span style="flex: 102 1 0; background: #FFFFFF"></span></div>
+        <svg width="100%" height="90" viewBox="0 0 342 96" preserveAspectRatio="none" aria-hidden="true" style="display: block; margin-top: 20px">
+          <rect x="55" y="0" width="30" height="96" fill="#2A1A14"/><rect x="205" y="0" width="40" height="96" fill="#2A1A14"/>
+          <path d="M0 80 L20 78 L40 74 L55 60 L65 40 L75 36 L85 50 L100 70 L120 72 L140 66 L150 58 L160 62 L175 74 L190 76 L205 70 L215 52 L225 30 L235 26 L245 42 L260 64 L280 72 L300 70 L320 76 L342 80" fill="none" stroke="#FF5A1F" stroke-width="2.2" vector-effect="non-scaling-stroke"/>
+        </svg>
+        <div style="display: flex; justify-content: space-between; font-size: 13px; margin-top: 10px"><span style="color: #A3A8B3">Climb 1 · cap</span><span class="num" style="font-size: 22px; font-weight: 800">250 W</span></div>
+      </div>
+      <div style="display: flex; height: 76px; background: #FFFFFF; border: 2px solid #0E1116; border-radius: 6px; overflow: hidden; transform: rotate(-1.5deg); box-shadow: 0 10px 24px rgba(14,17,22,0.12)">
+        <div style="width: 74px; background: #0E1116; color: #FFFFFF; padding: 6px 8px; display: flex; flex-direction: column; justify-content: space-between"><span class="mk" style="color: #FF8A5C">BIKE</span><span class="mb">205</span></div>
+        <div class="mc" style="flex: 17 1 0; border-left: 0"><span class="mk">KM 0–17</span><span class="mb">210</span></div>
+        <div class="mc" style="flex: 9 1 0; background: #FF5A1F"><span class="mk">17–21</span><span class="mb">≤250</span></div>
+        <div class="mc" style="flex: 9 1 0"><span class="mk">21–30</span><span class="mb">SPIN</span></div>
+        <div class="mc" style="flex: 9 1 0"><span class="mk">30–36</span><span class="mb">205</span></div>
+        <div class="mc" style="flex: 9 1 0; background: #FF5A1F"><span class="mk">36–39</span><span class="mb">≤255</span></div>
+      </div>
+    </div>
+  </header>
+
+  <section id="how" style="background: #FFFFFF; border-top: 1px solid #E4E4DE; border-bottom: 1px solid #E4E4DE; padding: 88px 0">
+    <div class="wrap">
+      <h2 class="h2">Three minutes<br>to a race plan</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin-top: 40px">
+        <div style="background: #F3F3EF; border-radius: 24px; padding: 24px">
+          <div class="num" style="font-size: 64px; font-weight: 900; color: #C2410C; line-height: 1">01</div>
+          <h3 style="margin: 16px 0 0; font-size: 20px">Upload the course</h3>
+          <p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: #3F4450">Drop the GPX from the race website. We find the climbs, descents and aid stations.</p>
+        </div>
+        <div style="background: #F3F3EF; border-radius: 24px; padding: 24px">
+          <div class="num" style="font-size: 64px; font-weight: 900; color: #C2410C; line-height: 1">02</div>
+          <h3 style="margin: 16px 0 0; font-size: 20px">Add your numbers</h3>
+          <p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: #3F4450">Swim pace, FTP, run threshold, weight and sweat rate. No power meter? We estimate.</p>
+        </div>
+        <div style="background: #0E1116; color: #FFFFFF; border-radius: 24px; padding: 24px">
+          <div class="num" style="font-size: 64px; font-weight: 900; color: #FF8A5C; line-height: 1">03</div>
+          <h3 style="margin: 16px 0 0; font-size: 20px">Race the plan</h3>
+          <p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: #C9CCD3">Targets per section, a fuel timeline, stickers, a lock screen and a cheer link for your family.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap" style="padding-top: 88px; padding-bottom: 88px">
+    <h2 class="h2">Everything you<br>need on race day</h2>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-top: 40px">
+      <div class="card">
+        <div style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #C2410C">FUEL TIMELINE</div>
+        <h3 style="margin: 8px 0 0; font-size: 22px">Know what to eat, and where</h3>
+        <div style="margin-top: 18px; display: flex; flex-direction: column; gap: 2px; font-size: 14px">
+          <div style="display: grid; grid-template-columns: 60px 1fr auto; padding: 10px 0; border-top: 1px solid #EEEEE8"><span class="num" style="font-size: 20px; font-weight: 800">0:45</span><span>Gel on the descent</span><span class="num" style="font-size: 18px; font-weight: 800">25 g</span></div>
+          <div style="display: grid; grid-template-columns: 60px 1fr auto; padding: 10px 8px; background: #FFF1EA; border-radius: 10px; margin: 0 -8px"><span class="num" style="font-size: 20px; font-weight: 800">1:10</span><span><b>Aid station 1</b> · swap bottle</span><span class="num" style="font-size: 18px; font-weight: 800">60 g</span></div>
+          <div style="display: grid; grid-template-columns: 60px 1fr auto; padding: 10px 0; border-top: 1px solid #EEEEE8"><span class="num" style="font-size: 20px; font-weight: 800">2:05</span><span>Caffeine gel</span><span class="num" style="font-size: 18px; font-weight: 800">25 g</span></div>
+        </div>
+      </div>
+      <div class="card" style="background: #0E1116; color: #FFFFFF; border: 0">
+        <div style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #FF8A5C">CHEER LINK</div>
+        <h3 style="margin: 8px 0 0; font-size: 22px">Your family knows where to stand</h3>
+        <div style="margin-top: 18px; display: flex; flex-direction: column; font-size: 14px">
+          <div style="display: grid; grid-template-columns: 70px 1fr; padding: 10px 0; border-top: 1px solid #262B33"><span class="num" style="font-size: 22px; font-weight: 800">08:41</span><span style="color: #C9CCD3">Swim exit</span></div>
+          <div style="display: grid; grid-template-columns: 70px 1fr; padding: 10px 0; border-top: 1px solid #262B33"><span class="num" style="font-size: 22px; font-weight: 800">10:01</span><span style="color: #C9CCD3">Bike, end of loop 1</span></div>
+          <div style="display: grid; grid-template-columns: 70px 1fr; padding: 10px 12px; background: #FF5A1F; color: #0E1116; border-radius: 10px; margin: 4px -12px 0"><span class="num" style="font-size: 22px; font-weight: 800">13:02</span><span style="font-weight: 600">Finish line</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <div style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: #2457E6">POST-RACE REVIEW</div>
+        <h3 style="margin: 8px 0 0; font-size: 22px">Gets more accurate every race</h3>
+        <p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: #3F4450">Upload your .FIT file afterwards. We compare plan and reality and tune your next plan.</p>
+        <svg width="100%" height="70" viewBox="0 0 326 60" preserveAspectRatio="none" aria-hidden="true" style="display: block; margin-top: 14px">
+          <polyline points="8,28 70,28 86,20 240,20 256,12 318,12" fill="none" stroke="#B9B9B0" stroke-width="2" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+          <polyline points="8,26 54,24 101,21 148,22 194,25 210,28 240,38 272,46 302,50 318,44" fill="none" stroke="#0E1116" stroke-width="2.4" vector-effect="non-scaling-stroke"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+
+  <section id="pricing" style="background: #FFFFFF; border-top: 1px solid #E4E4DE; border-bottom: 1px solid #E4E4DE; padding: 88px 0">
+    <div class="wrap">
+      <h2 class="h2">Pay per race.<br>No subscription.</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 40px">
+        <div style="background: #F3F3EF; border-radius: 24px; padding: 28px">
+          <div style="font-size: 15px; font-weight: 700">Prediction</div>
+          <div class="num" style="font-size: 64px; font-weight: 900; margin-top: 8px">Free</div>
+          <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: #3F4450">Finish time and splits for any course.</p>
+          <a href="Main.dc.html" style="display: flex; align-items: center; justify-content: center; height: 52px; margin-top: 24px; border-radius: 14px; border: 1px solid #C9C9C1; font-weight: 700; text-decoration: none">Start free</a>
+        </div>
+        <div style="background: #0E1116; color: #FFFFFF; border-radius: 24px; padding: 28px">
+          <div style="display: flex; justify-content: space-between; align-items: center"><span style="font-size: 15px; font-weight: 700">Race Pass</span><span style="font-size: 11px; font-weight: 700; letter-spacing: 0.06em; background: #FF5A1F; color: #0E1116; border-radius: 6px; padding: 4px 8px">MOST POPULAR</span></div>
+          <div class="num" style="font-size: 64px; font-weight: 900; margin-top: 8px">€19</div>
+          <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: #C9CCD3">Full plan, fuel timeline, weather update, stickers, cheer link and review. One race.</p>
+          <a href="Paywall.dc.html" style="display: flex; align-items: center; justify-content: center; height: 52px; margin-top: 24px; border-radius: 14px; background: #FF5A1F; color: #0E1116; font-weight: 700; text-decoration: none">Get Race Pass</a>
+        </div>
+        <div style="background: #F3F3EF; border-radius: 24px; padding: 28px">
+          <div style="font-size: 15px; font-weight: 700">Season Pass</div>
+          <div class="num" style="font-size: 64px; font-weight: 900; margin-top: 8px">€49</div>
+          <p style="margin: 8px 0 0; font-size: 14px; line-height: 1.5; color: #3F4450">Everything in Race Pass, unlimited races for 12 months.</p>
+          <a href="Paywall.dc.html" style="display: flex; align-items: center; justify-content: center; height: 52px; margin-top: 24px; border-radius: 14px; border: 1px solid #C9C9C1; font-weight: 700; text-decoration: none">Get Season Pass</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="wrap" style="padding-top: 88px; padding-bottom: 88px; display: flex; flex-wrap: wrap; gap: 48px">
+    <h2 class="h2" style="flex: 1 1 300px">Questions</h2>
+    <div style="flex: 2 1 520px; min-width: 0">
+      <div style="padding: 20px 0; border-top: 1px solid #DCDCD5"><h3 style="margin: 0; font-size: 18px">Do I need a power meter?</h3><p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: #3F4450">No. Without one you get speed targets per section, estimated from a recent ride.</p></div>
+      <div style="padding: 20px 0; border-top: 1px solid #DCDCD5"><h3 style="margin: 0; font-size: 18px">Which watches work?</h3><p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: #3F4450">Any that exports a .FIT file. You upload it yourself after the race. No account linking needed.</p></div>
+      <div style="padding: 20px 0; border-top: 1px solid #DCDCD5; border-bottom: 1px solid #DCDCD5"><h3 style="margin: 0; font-size: 18px">Who sees my data?</h3><p style="margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: #3F4450">Only you. Your cheer link shows planned times, nothing else, and you can switch it off.</p></div>
+    </div>
+  </section>
+
+  <footer style="background: #0E1116; color: #A3A8B3; padding: 40px 0">
+    <div class="wrap" style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px; font-size: 13px">
+      <span style="color: #FFFFFF; font-weight: 700">Pacecard</span>
+      <span>Not affiliated with IRONMAN or any race organiser.</span>
+      <span style="display: flex; gap: 20px"><a href="#" style="color: #C9CCD3">Privacy</a><a href="#" style="color: #C9CCD3">Terms</a><a href="#" style="color: #C9CCD3">Contact</a></span>
+    </div>
+  </footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":3150}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

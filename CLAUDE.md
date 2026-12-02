@@ -48,7 +48,9 @@ change it only on purpose, since UI and server code depend on it.
   checks power targets, run paces, fuel rates and a 4:54–5:06 total (currently ≈ 5:03).
 - Fuel item `atS` is race clock; bike-leg views subtract the bike start time.
 - Full (paid) plans are computed and returned only server-side after an entitlement check.
-  Entitlements are written only by the verified Stripe webhook.
+  Entitlements are written only by `fulfillCheckoutSession` (`src/lib/server/payments.ts`) after
+  Stripe verified the payment (signed webhook or server-side session retrieval on the success
+  page), or by the dev test checkout (dev gate open AND no STRIPE_SECRET_KEY).
 - Anonymous drafts live in IndexedDB until the user signs in.
 - Privacy: raw .FIT files stay on the device unless the user opts in; cheer link shows planned
   times + first name only.

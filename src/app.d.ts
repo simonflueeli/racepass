@@ -16,8 +16,19 @@ declare global {
 		EMAIL_FROM?: string;
 		GOOGLE_CLIENT_ID?: string;
 		GOOGLE_CLIENT_SECRET?: string;
-		/** "1" exposes /api/dev/outbox. Local dev and e2e only; never set in production. */
+		/**
+		 * "1" opens the dev tools gate: /api/dev/outbox, and the test checkout (/dev/checkout) when
+		 * STRIPE_SECRET_KEY is not set. Local dev and e2e only; never set in production.
+		 */
 		ENABLE_DEV_OUTBOX?: string;
+		/** Stripe secret key (sk_live_… / sk_test_…). Without it, payments are off (503). */
+		STRIPE_SECRET_KEY?: string;
+		/** Signing secret of the webhook endpoint (whsec_…). */
+		STRIPE_WEBHOOK_SECRET?: string;
+		/** Price id of the Race Pass (EUR 19, one-time, tax inclusive). */
+		STRIPE_PRICE_RACE_PASS?: string;
+		/** Price id of the Season Pass (EUR 49, one-time, tax inclusive). */
+		STRIPE_PRICE_SEASON_PASS?: string;
 	}
 
 	interface SessionUser {

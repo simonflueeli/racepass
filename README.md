@@ -46,6 +46,63 @@ npm run dev                              # local D1 + R2 via the Cloudflare adap
 Other scripts: `npm run format`, `npm run db:generate` (Drizzle migrations),
 `npx wrangler types` (regenerate `worker-configuration.d.ts` after editing `wrangler.jsonc`).
 
+## Payments (M4a)
+
+Race Pass (EUR 19) and Season Pass (EUR 49, 12 months) are one-time Stripe Checkout payments with
+Stripe Tax. Code: `src/lib/server/stripe.ts` (Workers client: fetch HTTP client, Web Crypto webhook
+verification) and `src/lib/server/payments.ts` (checkout, fulfilment, refunds).
+
+- `POST /api/checkout` `{kind: 'race_pass' | 'season_pass', raceId?}` → `{url}`. 401 signed out,
+  404 race not owned, 409 already has access, 503 when payments are not configured.
+- `POST /api/webhooks/stripe`: signature-verified; `checkout.session.completed` and
+  `checkout.session.async_payment_succeeded` fulfil, `checkout.session.async_payment_failed` is a
+  no-op, `charge.refunded` (full refunds) marks the entitlement `refunded`. Unknown types → 200.
+- `/pass/success?session_id=` fulfils right away by retrieving the session server-side (no wait for
+  the webhook); async methods show "Payment processing" and poll `GET /api/pass/status?session_id=`.
+  `GET /api/pass/status?race=` answers `{hasAccess}`.
+- Fulfilment is idempotent (unique `stripe_checkout_session_id`), so webhook retries, the success
+  page and duplicate deliveries never create a second entitlement.
+
+**Without Stripe (local dev, e2e):** when `STRIPE_SECRET_KEY` is unset and the dev gate is open
+(`vite dev` or `ENABLE_DEV_OUTBOX=1`), checkout sends you to `/dev/checkout`, a page labelled
+"Test checkout (no real payment)". "Simulate successful payment" runs the same fulfilment with a
+synthetic `dev_cs_…` session. With no key and the gate closed (production), `/api/checkout` answers
+503 "Payments are not configured" and `/dev/checkout` is 404. When a key is set, `/dev/checkout`
+is always 404.
+
+### Stripe setup (owner, one time)
+
+1. **Products and prices** (Dashboard → Product catalog), currency EUR, one-time, tax behaviour
+   **inclusive**: "Race Pass" EUR 19.00 and "Season Pass" EUR 49.00. Copy the two `price_…` ids.
+2. **Stripe Tax** (Dashboard → Tax): set the origin (head office) address, the default product tax
+   code (e.g. "General – Electronically Supplied Services"), and add a registration for every
+   jurisdiction where you are registered. Stripe only collects tax where a registration exists.
+3. **Payment methods** (Dashboard → Settings → Payment methods): enable cards, Apple Pay, Google
+   Pay and TWINT as wanted. Checkout uses dynamic payment methods, no code change needed.
+4. **Webhook** (Dashboard → Developers → Webhooks → Add endpoint):
+   `https://<your-domain>/api/webhooks/stripe`, events `checkout.session.completed`,
+   `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
+   `charge.refunded`. Copy the signing secret (`whsec_…`).
+5. **Secrets** (production):
+   ```sh
+   npx wrangler secret put STRIPE_SECRET_KEY        # sk_live_…
+   npx wrangler secret put STRIPE_WEBHOOK_SECRET    # whsec_… from step 4
+   npx wrangler secret put STRIPE_PRICE_RACE_PASS   # price_…
+   npx wrangler secret put STRIPE_PRICE_SEASON_PASS # price_…
+   ```
+   `BETTER_AUTH_URL` must be the public origin: it builds the success and cancel URLs.
+6. **Test locally with real Stripe (test mode)**: put `sk_test_…` and test-mode price ids in
+   `.dev.vars`, then
+   ```sh
+   stripe listen --forward-to localhost:5173/api/webhooks/stripe   # prints a whsec_… for .dev.vars
+   npm run dev
+   ```
+   Pay with `4242 4242 4242 4242`; refund from the Dashboard to see `charge.refunded` revoke access.
+
+**VAT registration is the owner's job, not the code's:** Stripe is not a merchant of record.
+Register for the EU non-Union OSS scheme (EU consumers) and for Swiss VAT once over the threshold,
+enter those registrations in Stripe Tax, and file the returns. Get an accountant to confirm.
+
 ## Cloudflare setup (owner, one time)
 
 1. `npx wrangler login`, then `npx wrangler d1 create racepass`; put the returned `database_id` in

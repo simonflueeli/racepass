@@ -1,23 +1,32 @@
+<script lang="ts">
+	import SiteHeader from '#lib/components/landing/SiteHeader.svelte';
+	import Hero from '#lib/components/landing/Hero.svelte';
+	import HowItWorks from '#lib/components/landing/HowItWorks.svelte';
+	import Features from '#lib/components/landing/Features.svelte';
+	import Pricing from '#lib/components/landing/Pricing.svelte';
+	import Faq from '#lib/components/landing/Faq.svelte';
+	import SiteFooter from '#lib/components/landing/SiteFooter.svelte';
+
+	const title = 'Pacecard · Race plans for triathletes';
+	const description =
+		'Upload any course GPX. Get bike targets for every climb, a fuel timeline matched to the aid stations, and stickers for your top tube.';
+</script>
+
 <svelte:head>
-	<title>Pacecard</title>
+	<title>{title}</title>
+	<meta name="description" content={description} />
+	<meta property="og:title" content={title} />
+	<meta property="og:description" content={description} />
+	<meta property="og:type" content="website" />
+	<meta name="theme-color" content="#0E1116" />
 </svelte:head>
 
-<main class="mx-auto flex min-h-screen max-w-md flex-col px-6 pt-5">
-	<header class="flex items-center gap-2">
-		<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-			<rect x="2" y="5" width="20" height="14" rx="3" fill="#0E1116" /><path
-				d="M6 15l3-6 3 4 2-2 4 4"
-				stroke="#FF5A1F"
-				stroke-width="2"
-				fill="none"
-				stroke-linecap="round"
-				stroke-linejoin="round"
-			/>
-		</svg>
-		<span class="text-base font-bold">Pacecard</span>
-	</header>
-
-	<h1 class="mt-10 font-display text-5xl leading-none font-extrabold uppercase">
-		Your race, planned to the watt.
-	</h1>
+<SiteHeader />
+<main>
+	<Hero />
+	<HowItWorks />
+	<Features />
+	<Pricing />
+	<Faq />
 </main>
+<SiteFooter />

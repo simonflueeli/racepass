@@ -38,6 +38,17 @@ export default defineConfig(
 		}
 	},
 	{
+		// Marketing pages link to static root-relative paths (some routes are owned by other
+		// work streams and are not in the generated route types yet), so resolve() does not apply.
+		files: [
+			'src/routes/+page.svelte',
+			'src/routes/privacy/**/*.svelte',
+			'src/routes/terms/**/*.svelte',
+			'src/lib/components/landing/**/*.svelte'
+		],
+		rules: { 'svelte/no-navigation-without-resolve': 'off' }
+	},
+	{
 		// Override or add rule settings here, such as:
 		// 'svelte/button-has-type': 'error'
 		rules: {}

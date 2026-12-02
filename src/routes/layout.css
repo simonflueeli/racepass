@@ -37,3 +37,27 @@
 	font-stretch: 72%;
 	font-variant-numeric: tabular-nums;
 }
+
+/* Section heading used on the landing page and simple content pages. */
+@utility h2 {
+	font-family: var(--font-display);
+	font-stretch: 70%;
+	font-weight: 800;
+	text-transform: uppercase;
+	font-size: clamp(40px, 9vw, 56px);
+	line-height: 0.92;
+	margin: 0;
+}
+
+@layer base {
+	a:focus-visible,
+	summary:focus-visible,
+	button:focus-visible {
+		outline: 3px solid var(--color-accent-dark);
+		outline-offset: 3px;
+		border-radius: 6px;
+	}
+	html {
+		scroll-behavior: smooth;
+	}
+}

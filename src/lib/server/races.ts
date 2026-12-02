@@ -1,0 +1,353 @@
+/** Race persistence: D1 rows + R2 objects. Every query is scoped by user_id. */
+import { error } from '@sveltejs/kit';
+import { and, desc, eq, inArray } from 'drizzle-orm';
+import type { D1Db, Db } from './db/index';
+import * as t from './db/schema';
+import { ENGINE_VERSION } from '#lib/engine/index.ts';
+import {
+	predict,
+	type AidStation,
+	type AthleteInputs,
+	type Course,
+	type Prediction,
+	type RaceSetup
+} from '#lib/engine-client.ts';
+import { MAX_GPX_BYTES, courseFromText, raceDistances } from '#lib/plan-flow.ts';
+import type { CreateRaceInput, PatchRaceInput } from '#lib/race-schema.ts';
+
+export interface PlanInputs {
+	setup: RaceSetup;
+	athlete: AthleteInputs;
+}
+
+const enc = new TextEncoder();
+
+export const gpxKey = (userId: string, courseId: string) =>
+	`users/${userId}/courses/${courseId}.gpx`;
+export const profileKey = (userId: string, courseId: string) =>
+	`users/${userId}/courses/${courseId}.json`;
+
+function parseCourseOrThrow(text: string, what: string): Course {
+	try {
+		return courseFromText(text);
+	} catch (e) {
+		error(400, `${what}: ${e instanceof Error ? e.message : 'could not read this GPX file'}`);
+	}
+}
+
+function toStationRows(courseId: string, stations: AidStation[]) {
+	return stations.map((s) => ({
+		id: crypto.randomUUID(),
+		courseId,
+		km: s.atM / 1000,
+		label: s.label,
+		source: s.source
+	}));
+}
+
+/** Parse, analyse, predict and store a race from an uploaded draft. Returns the race id. */
+export async function createRace(
+	db: D1Db,
+	files: R2Bucket,
+	userId: string,
+	input: CreateRaceInput
+): Promise<string> {
+	for (const f of [input.bikeGpx, input.runGpx]) {
+		if (f && enc.encode(f.text).byteLength > MAX_GPX_BYTES)
+			error(413, 'GPX file is larger than 10 MB');
+	}
+	// Never trust a client-computed profile: analyse the raw GPX here.
+	const bike = parseCourseOrThrow(input.bikeGpx.text, 'Bike course');
+	const run = input.runGpx ? parseCourseOrThrow(input.runGpx.text, 'Run course') : null;
+	if (input.aidStations) bike.aidStations = input.aidStations;
+
+	const dist = raceDistances(input.race);
+	if (!dist) error(400, 'Race distances are incomplete');
+	const startTime = input.race.startTime;
+	const setup: RaceSetup = {
+		distanceType: input.race.distanceType,
+		...dist,
+		startTime,
+		goal: input.athlete.goal
+	};
+	const inputs = input.athlete.inputs;
+	const prediction = predict(bike, setup, inputs, run ?? undefined);
+
+	const now = Date.now();
+	const raceId = crypto.randomUUID();
+	const bikeId = crypto.randomUUID();
+	const runId = run ? crypto.randomUUID() : null;
+
+	const courseRow = (
+		id: string,
+		sport: 'bike' | 'run',
+		c: Course,
+		fileName: string
+	): typeof t.course.$inferInsert => ({
+		id,
+		userId,
+		sport,
+		r2GpxKey: gpxKey(userId, id),
+		r2ProfileKey: profileKey(userId, id),
+		distanceM: c.distanceM,
+		gainM: c.gainM,
+		loops: c.loops,
+		startLat: c.start.lat,
+		startLon: c.start.lon,
+		bbox: JSON.stringify(c.bbox),
+		fileName: fileName.slice(0, 255),
+		createdAt: now
+	});
+
+	const written: string[] = [];
+	const put = async (key: string, body: string, type: string) => {
+		await files.put(key, body, { httpMetadata: { contentType: type } });
+		written.push(key);
+	};
+
+	try {
+		await put(gpxKey(userId, bikeId), input.bikeGpx.text, 'application/gpx+xml');
+		await put(profileKey(userId, bikeId), JSON.stringify(bike), 'application/json');
+		if (run && runId && input.runGpx) {
+			await put(gpxKey(userId, runId), input.runGpx.text, 'application/gpx+xml');
+			await put(profileKey(userId, runId), JSON.stringify(run), 'application/json');
+		}
+
+		const profile = {
+			userId,
+			swimPaceSPer100m: inputs.swimPaceSPer100m,
+			ftpW: inputs.ftpW,
+			position: inputs.position,
+			runThresholdSPerKm: inputs.runThresholdSPerKm,
+			weightKg: inputs.weightKg,
+			sweatLPerH: inputs.sweatLPerH,
+			salty: inputs.salty,
+			updatedAt: now
+		};
+		const stations = toStationRows(bikeId, bike.aidStations);
+		const planInputs: PlanInputs = { setup, athlete: inputs };
+
+		await db.batch([
+			db.insert(t.course).values(courseRow(bikeId, 'bike', bike, input.bikeGpx.fileName)),
+			...(run && runId && input.runGpx
+				? [db.insert(t.course).values(courseRow(runId, 'run', run, input.runGpx.fileName))]
+				: []),
+			...(stations.length ? [db.insert(t.aidStation).values(stations)] : []),
+			db.insert(t.race).values({
+				id: raceId,
+				userId,
+				name: input.race.name || 'My race',
+				distanceType: input.race.distanceType,
+				date: input.race.date || null,
+				startTime,
+				bikeCourseId: bikeId,
+				runCourseId: runId,
+				goalType: setup.goal.type,
+				goalTimeS: setup.goal.type === 'target' ? setup.goal.timeS : null,
+				createdAt: now,
+				updatedAt: now
+			}),
+			db.insert(t.plan).values({
+				id: crypto.randomUUID(),
+				raceId,
+				version: 1,
+				engineVersion: prediction.engineVersion || ENGINE_VERSION,
+				inputsJson: JSON.stringify(planInputs),
+				outputJson: JSON.stringify(prediction),
+				createdAt: now
+			}),
+			db
+				.insert(t.athleteProfile)
+				.values(profile)
+				.onConflictDoUpdate({ target: t.athleteProfile.userId, set: profile })
+		] as unknown as Parameters<typeof db.batch>[0]);
+	} catch (e) {
+		await Promise.allSettled(written.map((k) => files.delete(k)));
+		throw e;
+	}
+	return raceId;
+}
+
+export async function latestPlan(db: Db, raceId: string) {
+	return db
+		.select()
+		.from(t.plan)
+		.where(eq(t.plan.raceId, raceId))
+		.orderBy(desc(t.plan.version))
+		.limit(1)
+		.get();
+}
+
+export async function readCourse(files: R2Bucket, key: string): Promise<Course | null> {
+	const obj = await files.get(key);
+	return obj ? await obj.json<Course>() : null;
+}
+
+export async function aidStationsFor(db: Db, courseId: string): Promise<AidStation[]> {
+	const rows = await db
+		.select()
+		.from(t.aidStation)
+		.where(eq(t.aidStation.courseId, courseId))
+		.orderBy(t.aidStation.km);
+	return rows.map((r) => ({ atM: r.km * 1000, label: r.label, source: r.source }));
+}
+
+/** Applies edits. Aid-station or start-time changes recompute the prediction as a new plan version. */
+export async function patchRace(
+	db: D1Db,
+	files: R2Bucket,
+	userId: string,
+	r: typeof t.race.$inferSelect,
+	patch: PatchRaceInput
+): Promise<void> {
+	const now = Date.now();
+	const set: Partial<typeof t.race.$inferInsert> = { updatedAt: now };
+	if (patch.name !== undefined) set.name = patch.name;
+	if (patch.date !== undefined) set.date = patch.date || null;
+	if (patch.startTime !== undefined) set.startTime = patch.startTime;
+
+	const recompute =
+		patch.aidStations !== undefined ||
+		(patch.startTime !== undefined && patch.startTime !== r.startTime);
+
+	const ops: unknown[] = [
+		db
+			.update(t.race)
+			.set(set)
+			.where(and(eq(t.race.id, r.id), eq(t.race.userId, userId)))
+	];
+
+	if (patch.aidStations !== undefined) {
+		ops.push(db.delete(t.aidStation).where(eq(t.aidStation.courseId, r.bikeCourseId)));
+		if (patch.aidStations.length) {
+			ops.push(db.insert(t.aidStation).values(toStationRows(r.bikeCourseId, patch.aidStations)));
+		}
+	}
+
+	if (recompute) {
+		const prev = await latestPlan(db, r.id);
+		if (!prev) error(409, 'This race has no plan to recompute');
+		const inputs = JSON.parse(prev.inputsJson) as PlanInputs;
+		inputs.setup.startTime = patch.startTime ?? r.startTime;
+		const bike = await readCourse(files, profileKey(userId, r.bikeCourseId));
+		if (!bike) error(500, 'Stored course is missing');
+		bike.aidStations = patch.aidStations ?? (await aidStationsFor(db, r.bikeCourseId));
+		const run = r.runCourseId ? await readCourse(files, profileKey(userId, r.runCourseId)) : null;
+		const prediction: Prediction = predict(bike, inputs.setup, inputs.athlete, run ?? undefined);
+		ops.push(
+			db.insert(t.plan).values({
+				id: crypto.randomUUID(),
+				raceId: r.id,
+				version: prev.version + 1,
+				engineVersion: prediction.engineVersion || ENGINE_VERSION,
+				inputsJson: JSON.stringify(inputs),
+				outputJson: JSON.stringify(prediction),
+				createdAt: now
+			})
+		);
+	}
+	await db.batch(ops as unknown as Parameters<typeof db.batch>[0]);
+}
+
+async function deleteKeys(files: R2Bucket, keys: string[]) {
+	for (let i = 0; i < keys.length; i += 1000) await files.delete(keys.slice(i, i + 1000));
+}
+
+export async function deleteRace(
+	db: D1Db,
+	files: R2Bucket,
+	userId: string,
+	r: typeof t.race.$inferSelect
+): Promise<void> {
+	const ids = [r.bikeCourseId, r.runCourseId].filter((x): x is string => Boolean(x));
+	await db.batch([
+		db.delete(t.race).where(and(eq(t.race.id, r.id), eq(t.race.userId, userId))),
+		db.delete(t.course).where(and(inArray(t.course.id, ids), eq(t.course.userId, userId)))
+	]);
+	await deleteKeys(
+		files,
+		ids.flatMap((id) => [gpxKey(userId, id), profileKey(userId, id)])
+	);
+}
+
+/** Removes the user's rows, sessions and every R2 object under users/{id}/. */
+export async function deleteAccountData(db: D1Db, files: R2Bucket, userId: string): Promise<void> {
+	const prefix = `users/${userId}/`;
+	let cursor: string | undefined;
+	do {
+		const page = await files.list({ prefix, cursor });
+		await deleteKeys(
+			files,
+			page.objects.map((o) => o.key)
+		);
+		cursor = page.truncated ? page.cursor : undefined;
+	} while (cursor);
+	await db.batch([
+		db.delete(t.race).where(eq(t.race.userId, userId)),
+		db.delete(t.course).where(eq(t.course.userId, userId)),
+		// Cascades: sessions, accounts, profile, entitlements, calibration.
+		db.delete(t.user).where(eq(t.user.id, userId))
+	]);
+}
+
+/** GDPR export: every row the user owns (no session tokens or OAuth secrets) plus stored GPX. */
+export async function exportUserData(db: D1Db, files: R2Bucket, userId: string) {
+	const [u] = await db
+		.select({
+			id: t.user.id,
+			name: t.user.name,
+			email: t.user.email,
+			emailVerified: t.user.emailVerified,
+			createdAt: t.user.createdAt
+		})
+		.from(t.user)
+		.where(eq(t.user.id, userId));
+	const profile = await db
+		.select()
+		.from(t.athleteProfile)
+		.where(eq(t.athleteProfile.userId, userId));
+	const courses = await db.select().from(t.course).where(eq(t.course.userId, userId));
+	const races = await db.select().from(t.race).where(eq(t.race.userId, userId));
+	const raceIds = races.map((r) => r.id);
+	const courseIds = courses.map((c) => c.id);
+	const some = <T>(ids: string[], q: (ids: string[]) => Promise<T[]>) =>
+		ids.length ? q(ids) : Promise.resolve([] as T[]);
+	const [aid, plans, cheer, results, weather] = await Promise.all([
+		some(courseIds, (ids) =>
+			db.select().from(t.aidStation).where(inArray(t.aidStation.courseId, ids))
+		),
+		some(raceIds, (ids) => db.select().from(t.plan).where(inArray(t.plan.raceId, ids))),
+		some(raceIds, (ids) => db.select().from(t.cheerLink).where(inArray(t.cheerLink.raceId, ids))),
+		some(raceIds, (ids) => db.select().from(t.raceResult).where(inArray(t.raceResult.raceId, ids))),
+		some(raceIds, (ids) =>
+			db.select().from(t.weatherCheck).where(inArray(t.weatherCheck.raceId, ids))
+		)
+	]);
+	const entitlements = await db
+		.select()
+		.from(t.entitlement)
+		.where(eq(t.entitlement.userId, userId));
+	const calibration = await db.select().from(t.calibration).where(eq(t.calibration.userId, userId));
+	const accounts = await db
+		.select({ providerId: t.account.providerId, createdAt: t.account.createdAt })
+		.from(t.account)
+		.where(eq(t.account.userId, userId));
+	const gpx: Record<string, string | null> = {};
+	for (const c of courses) gpx[c.id] = (await (await files.get(c.r2GpxKey))?.text()) ?? null;
+	return {
+		exportedAt: new Date().toISOString(),
+		user: u,
+		linkedAccounts: accounts,
+		athleteProfile: profile,
+		races,
+		plans,
+		courses,
+		aidStations: aid,
+		courseGpx: gpx,
+		entitlements,
+		cheerLinks: cheer,
+		raceResults: results,
+		calibration,
+		weatherChecks: weather
+	};
+}

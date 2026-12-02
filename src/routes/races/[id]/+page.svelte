@@ -1,0 +1,173 @@
+<script lang="ts">
+	import { goto, invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import AppShell from '#lib/components/app/AppShell.svelte';
+	import AppHeader from '#lib/components/app/AppHeader.svelte';
+	import Cta from '#lib/components/app/Cta.svelte';
+	import LockedTeaser from '#lib/components/app/LockedTeaser.svelte';
+	import PredictionSummary from '#lib/components/app/PredictionSummary.svelte';
+	import { formatDate, formatKm, formatMeters } from '#lib/format.ts';
+	import { sparkPath } from '#lib/spark.ts';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+
+	let name = $state('');
+	let date = $state('');
+	let startTime = $state('');
+	let message = $state('');
+	let error = $state('');
+	let busy = $state(false);
+	let confirmDelete = $state(false);
+
+	$effect(() => {
+		name = data.race.name;
+		date = data.race.date;
+		startTime = data.race.startTime;
+	});
+
+	const raceLine = $derived(
+		[data.race.name, formatDate(data.race.date, false)].filter(Boolean).join(' · ')
+	);
+
+	async function save(e: SubmitEvent) {
+		e.preventDefault();
+		busy = true;
+		error = message = '';
+		try {
+			const res = await fetch(`/api/races/${data.race.id}`, {
+				method: 'PATCH',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ name: name.trim(), date, startTime })
+			});
+			if (!res.ok) throw new Error((await res.json<{ message?: string }>()).message);
+			await invalidateAll();
+			message = 'Saved.';
+		} catch (err) {
+			error = err instanceof Error && err.message ? err.message : 'Could not save your changes.';
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function remove() {
+		busy = true;
+		error = '';
+		try {
+			const res = await fetch(`/api/races/${data.race.id}`, { method: 'DELETE' });
+			if (!res.ok) throw new Error();
+			await goto(resolve('/races'));
+		} catch {
+			error = 'Could not delete this race.';
+			busy = false;
+		}
+	}
+
+	const input = 'mt-1.5 h-12 w-full rounded-xl border border-line bg-card px-4 text-base text-ink';
+</script>
+
+<svelte:head><title>{data.race.name} · Pacecard</title></svelte:head>
+
+<AppShell>
+	<AppHeader backHref={resolve('/races')} backLabel="Back to my races">
+		{#snippet right()}
+			<span
+				class="rounded-md border border-ink px-2 py-[5px] text-[11px] font-bold tracking-[0.08em]"
+			>
+				FREE PREDICTION
+			</span>
+		{/snippet}
+	</AppHeader>
+
+	<PredictionSummary prediction={data.prediction} {raceLine} />
+
+	{#if data.course}
+		<section class="mx-6 mt-5" aria-label="Course">
+			<svg
+				viewBox="0 0 342 60"
+				preserveAspectRatio="none"
+				aria-hidden="true"
+				class="h-[60px] w-full"
+			>
+				<path
+					d={sparkPath(data.course.elevation, 342, 60, 4)}
+					fill="none"
+					stroke="#FF5A1F"
+					stroke-width="2.5"
+					vector-effect="non-scaling-stroke"
+				/>
+			</svg>
+			<p class="mt-1 text-xs text-muted">
+				Bike {formatKm(data.course.distanceM)} km · +{formatMeters(data.course.gainM)} m ·
+				{data.aidStations.length} aid stations
+			</p>
+		</section>
+	{/if}
+
+	<LockedTeaser />
+
+	<div class="px-4 pt-5">
+		<Cta href={resolve('/pass')}>Get Race Pass · €19</Cta>
+		<p class="mt-3 px-1 text-xs text-muted">One-time payment. No subscription.</p>
+	</div>
+
+	<form onsubmit={save} class="mx-4 mt-8 rounded-[20px] border border-line bg-card p-4">
+		<h2 class="text-sm font-bold">Race details</h2>
+		<label for="race-name" class="mt-3 block text-sm font-semibold">Race</label>
+		<input id="race-name" bind:value={name} maxlength="120" required class={input} />
+		<div class="mt-3 grid grid-cols-2 gap-3">
+			<div>
+				<label for="race-date" class="text-sm font-semibold">Date</label>
+				<input id="race-date" type="date" bind:value={date} class={input} />
+			</div>
+			<div>
+				<label for="race-start" class="text-sm font-semibold">Start time</label>
+				<input id="race-start" type="time" bind:value={startTime} required class={input} />
+			</div>
+		</div>
+		{#if error}
+			<p role="alert" class="mt-3 text-xs font-medium text-[#B42318]">{error}</p>
+		{/if}
+		{#if message}
+			<p role="status" class="mt-3 text-xs font-medium text-muted">{message}</p>
+		{/if}
+		<button
+			type="submit"
+			disabled={busy}
+			class="mt-4 h-12 w-full rounded-2xl border border-ink bg-card text-sm font-bold disabled:opacity-40"
+		>
+			Save changes
+		</button>
+	</form>
+
+	<div class="mx-4 mt-4 mb-8">
+		{#if confirmDelete}
+			<p class="px-1 text-sm">Delete this race and its course files? This cannot be undone.</p>
+			<div class="mt-2 grid grid-cols-2 gap-3">
+				<button
+					type="button"
+					onclick={() => (confirmDelete = false)}
+					class="h-12 rounded-2xl border border-line bg-card text-sm font-bold"
+				>
+					Keep it
+				</button>
+				<button
+					type="button"
+					onclick={remove}
+					disabled={busy}
+					class="h-12 rounded-2xl bg-[#B42318] text-sm font-bold text-white disabled:opacity-40"
+				>
+					Yes, delete race
+				</button>
+			</div>
+		{:else}
+			<button
+				type="button"
+				onclick={() => (confirmDelete = true)}
+				class="h-12 w-full rounded-2xl text-sm font-semibold text-[#B42318] underline"
+			>
+				Delete race
+			</button>
+		{/if}
+	</div>
+</AppShell>

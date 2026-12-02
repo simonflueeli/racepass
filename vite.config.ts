@@ -22,6 +22,9 @@ export default defineConfig({
 			}
 		})
 	],
+	// Better Auth's SvelteKit helper imports @sveltejs/kit; if Vite pre-bundles it separately, thrown
+	// redirect()/error() objects stop being recognised in `vite dev` (500s instead of redirects).
+	ssr: { optimizeDeps: { exclude: ['@sveltejs/kit'] } },
 	test: {
 		expect: { requireAssertions: true },
 		projects: [

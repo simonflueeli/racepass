@@ -1,2 +1,250 @@
-// Drizzle tables are added in milestone M3 (accounts). Intentionally empty until then.
-export {};
+/**
+ * D1 schema (docs/architecture.md, "Data model and API").
+ * Conventions: ids are text (random UUIDs), timestamps are integer milliseconds, JSON is text.
+ * The four Better Auth tables follow the field names the Better Auth Drizzle adapter expects
+ * (JS keys are Better Auth field names in camelCase; columns are snake_case).
+ */
+import { sql } from 'drizzle-orm';
+import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+
+const id = () => text('id').primaryKey();
+const now = () => sql`(unixepoch() * 1000)`;
+
+// ---------- Better Auth ----------
+
+export const user = sqliteTable('user', {
+	id: id(),
+	name: text('name').notNull(),
+	email: text('email').notNull().unique(),
+	emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
+	image: text('image'),
+	/** Admin flag (docs: "Roles: user, admin flag"). Never settable from the client. */
+	isAdmin: integer('is_admin', { mode: 'boolean' }).notNull().default(false),
+	createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(now()),
+	updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(now())
+});
+
+export const session = sqliteTable(
+	'session',
+	{
+		id: id(),
+		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+		token: text('token').notNull().unique(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(now()),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(now()),
+		ipAddress: text('ip_address'),
+		userAgent: text('user_agent'),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' })
+	},
+	(t) => [index('session_user_id_idx').on(t.userId)]
+);
+
+export const account = sqliteTable(
+	'account',
+	{
+		id: id(),
+		accountId: text('account_id').notNull(),
+		providerId: text('provider_id').notNull(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		accessToken: text('access_token'),
+		refreshToken: text('refresh_token'),
+		idToken: text('id_token'),
+		accessTokenExpiresAt: integer('access_token_expires_at', { mode: 'timestamp_ms' }),
+		refreshTokenExpiresAt: integer('refresh_token_expires_at', { mode: 'timestamp_ms' }),
+		scope: text('scope'),
+		password: text('password'),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(now()),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(now())
+	},
+	(t) => [index('account_user_id_idx').on(t.userId)]
+);
+
+export const verification = sqliteTable(
+	'verification',
+	{
+		id: id(),
+		identifier: text('identifier').notNull(),
+		value: text('value').notNull(),
+		expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+		createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(now()),
+		updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(now())
+	},
+	(t) => [index('verification_identifier_idx').on(t.identifier)]
+);
+
+// ---------- App tables ----------
+
+export const athleteProfile = sqliteTable('athlete_profile', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	swimPaceSPer100m: real('swim_pace_s_per_100m').notNull(),
+	ftpW: real('ftp_w'),
+	position: text('position', { enum: ['tt', 'road'] }).notNull(),
+	runThresholdSPerKm: real('run_threshold_s_per_km').notNull(),
+	weightKg: real('weight_kg').notNull(),
+	sweatLPerH: real('sweat_l_per_h').notNull(),
+	salty: integer('salty', { mode: 'boolean' }).notNull().default(false),
+	updatedAt: integer('updated_at').notNull()
+});
+
+export const course = sqliteTable(
+	'course',
+	{
+		id: id(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		sport: text('sport', { enum: ['bike', 'run'] }).notNull(),
+		/** Original GPX as uploaded. */
+		r2GpxKey: text('r2_gpx_key').notNull(),
+		/** Analysed course JSON (resampled points + sections). */
+		r2ProfileKey: text('r2_profile_key').notNull(),
+		distanceM: real('distance_m').notNull(),
+		gainM: real('gain_m').notNull(),
+		loops: integer('loops').notNull(),
+		startLat: real('start_lat').notNull(),
+		startLon: real('start_lon').notNull(),
+		/** JSON [minLon, minLat, maxLon, maxLat]. */
+		bbox: text('bbox').notNull(),
+		fileName: text('file_name'),
+		createdAt: integer('created_at').notNull()
+	},
+	(t) => [index('course_user_id_idx').on(t.userId)]
+);
+
+export const aidStation = sqliteTable(
+	'aid_station',
+	{
+		id: id(),
+		courseId: text('course_id')
+			.notNull()
+			.references(() => course.id, { onDelete: 'cascade' }),
+		km: real('km').notNull(),
+		label: text('label').notNull(),
+		source: text('source', { enum: ['gpx', 'user'] }).notNull()
+	},
+	(t) => [index('aid_station_course_id_idx').on(t.courseId)]
+);
+
+export const race = sqliteTable(
+	'race',
+	{
+		id: id(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		distanceType: text('distance_type', {
+			enum: ['sprint', 'olympic', '70.3', 'full', 'custom']
+		}).notNull(),
+		/** ISO date "YYYY-MM-DD", null when unknown. */
+		date: text('date'),
+		/** "HH:MM" local start time. */
+		startTime: text('start_time').notNull(),
+		timezone: text('timezone'),
+		bikeCourseId: text('bike_course_id')
+			.notNull()
+			.references(() => course.id),
+		runCourseId: text('run_course_id').references(() => course.id),
+		goalType: text('goal_type', { enum: ['finish_strong', 'target'] }).notNull(),
+		goalTimeS: integer('goal_time_s'),
+		status: text('status', { enum: ['active', 'done'] })
+			.notNull()
+			.default('active'),
+		createdAt: integer('created_at').notNull(),
+		updatedAt: integer('updated_at').notNull()
+	},
+	(t) => [index('race_user_id_idx').on(t.userId)]
+);
+
+export const plan = sqliteTable(
+	'plan',
+	{
+		id: id(),
+		raceId: text('race_id')
+			.notNull()
+			.references(() => race.id, { onDelete: 'cascade' }),
+		version: integer('version').notNull(),
+		engineVersion: text('engine_version').notNull(),
+		/** JSON: { setup: RaceSetup, athlete: AthleteInputs }. */
+		inputsJson: text('inputs_json').notNull(),
+		weatherJson: text('weather_json'),
+		/** JSON: Prediction for the free tier, RacePlan once the race is paid. */
+		outputJson: text('output_json').notNull(),
+		createdAt: integer('created_at').notNull()
+	},
+	(t) => [uniqueIndex('plan_race_version_idx').on(t.raceId, t.version)]
+);
+
+export const entitlement = sqliteTable(
+	'entitlement',
+	{
+		id: id(),
+		userId: text('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		kind: text('kind', { enum: ['race_pass', 'season_pass'] }).notNull(),
+		/** Null for a season pass (and after the race was deleted). */
+		raceId: text('race_id').references(() => race.id, { onDelete: 'set null' }),
+		validUntil: integer('valid_until'),
+		stripeCheckoutSessionId: text('stripe_checkout_session_id').unique(),
+		status: text('status', { enum: ['active', 'refunded', 'expired'] })
+			.notNull()
+			.default('active'),
+		createdAt: integer('created_at').notNull()
+	},
+	(t) => [index('entitlement_user_id_idx').on(t.userId)]
+);
+
+export const cheerLink = sqliteTable('cheer_link', {
+	slug: text('slug').primaryKey(),
+	raceId: text('race_id')
+		.notNull()
+		.unique()
+		.references(() => race.id, { onDelete: 'cascade' }),
+	enabled: integer('enabled', { mode: 'boolean' }).notNull().default(true),
+	athleteDisplayName: text('athlete_display_name').notNull(),
+	createdAt: integer('created_at').notNull()
+});
+
+export const raceResult = sqliteTable('race_result', {
+	id: id(),
+	raceId: text('race_id')
+		.notNull()
+		.references(() => race.id, { onDelete: 'cascade' }),
+	source: text('source', { enum: ['fit'] }).notNull(),
+	legsJson: text('legs_json').notNull(),
+	climbsJson: text('climbs_json'),
+	runKmJson: text('run_km_json'),
+	importedAt: integer('imported_at').notNull()
+});
+
+export const calibration = sqliteTable('calibration', {
+	userId: text('user_id')
+		.primaryKey()
+		.references(() => user.id, { onDelete: 'cascade' }),
+	bikeFactor: real('bike_factor').notNull().default(1),
+	runFadeFactor: real('run_fade_factor').notNull().default(1),
+	swimFactor: real('swim_factor').notNull().default(1),
+	racesCount: integer('races_count').notNull().default(0),
+	updatedAt: integer('updated_at').notNull()
+});
+
+export const weatherCheck = sqliteTable(
+	'weather_check',
+	{
+		id: id(),
+		raceId: text('race_id')
+			.notNull()
+			.references(() => race.id, { onDelete: 'cascade' }),
+		fetchedAt: integer('fetched_at').notNull(),
+		forecastJson: text('forecast_json').notNull(),
+		changedTargets: integer('changed_targets', { mode: 'boolean' }).notNull().default(false)
+	},
+	(t) => [index('weather_check_race_id_idx').on(t.raceId)]
+);

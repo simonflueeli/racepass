@@ -1,0 +1,420 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import AppShell from '#lib/components/app/AppShell.svelte';
+	import AppHeader from '#lib/components/app/AppHeader.svelte';
+	import Cta from '#lib/components/app/Cta.svelte';
+	import CourseCard from '#lib/components/app/CourseCard.svelte';
+	import AidStationList from '#lib/components/app/AidStationList.svelte';
+	import GpxDrop from '#lib/components/app/GpxDrop.svelte';
+	import type { AidStation, Course, DistanceType } from '#lib/engine-client.ts';
+	import { clearDraft, loadDraft, patchDraft } from '#lib/draft/store.ts';
+	import type { GpxFile } from '#lib/draft/types.ts';
+	import { courseFromText, MAX_GPX_BYTES, raceDistances } from '#lib/plan-flow.ts';
+	import { formatKm, formatMeters, parseNumber } from '#lib/format.ts';
+
+	const TYPES: { value: DistanceType; label: string }[] = [
+		{ value: 'sprint', label: 'Sprint' },
+		{ value: 'olympic', label: 'Olympic' },
+		{ value: '70.3', label: '70.3' },
+		{ value: 'full', label: 'Full' },
+		{ value: 'custom', label: 'Custom' }
+	];
+
+	let loaded = $state(false);
+	let name = $state('');
+	let distanceType = $state<DistanceType>('70.3');
+	let customSwim = $state('');
+	let customBike = $state('');
+	let customRun = $state('');
+	let date = $state('');
+	let startTime = $state('08:00');
+
+	let bikeFile = $state.raw<GpxFile | null>(null);
+	let runFile = $state.raw<GpxFile | null>(null);
+	let bikeCourse = $state.raw<Course | null>(null);
+	let runCourse = $state.raw<Course | null>(null);
+	let aid = $state.raw<AidStation[]>([]);
+	let bikeError = $state('');
+	let runError = $state('');
+	let hasSaved = $state(false);
+
+	const customDistances = $derived({
+		swimM: parseNumber(customSwim),
+		bikeKm: parseNumber(customBike),
+		runKm: parseNumber(customRun)
+	});
+	const distancesOk = $derived(
+		distanceType !== 'custom' ||
+			(customDistances.swimM !== null &&
+				customDistances.swimM >= 100 &&
+				customDistances.swimM <= 10000 &&
+				customDistances.bikeKm !== null &&
+				customDistances.bikeKm >= 5 &&
+				customDistances.bikeKm <= 400 &&
+				customDistances.runKm !== null &&
+				customDistances.runKm >= 1 &&
+				customDistances.runKm <= 100)
+	);
+	const canContinue = $derived(bikeCourse !== null && date !== '' && distancesOk);
+
+	function raceDetails() {
+		return {
+			name: name.trim(),
+			distanceType,
+			customSwimM: parseNumber(customSwim),
+			customBikeKm: parseNumber(customBike),
+			customRunKm: parseNumber(customRun),
+			date,
+			startTime
+		};
+	}
+
+	function fromText(text: string): { course?: Course; error?: string } {
+		try {
+			return { course: courseFromText(text) };
+		} catch (e) {
+			return { error: e instanceof Error ? e.message : 'Could not read this file.' };
+		}
+	}
+
+	async function readGpx(file: File): Promise<{ gpx?: GpxFile; error?: string }> {
+		if (file.size > MAX_GPX_BYTES) return { error: 'This file is larger than 10 MB.' };
+		return { gpx: { fileName: file.name, text: await file.text() } };
+	}
+
+	async function onBike(file: File) {
+		bikeError = '';
+		const { gpx, error } = await readGpx(file);
+		if (!gpx) return (bikeError = error ?? '');
+		const r = fromText(gpx.text);
+		if (!r.course) return (bikeError = `Couldn't use ${file.name}. ${r.error}`);
+		bikeFile = gpx;
+		bikeCourse = r.course;
+		aid = r.course.aidStations;
+	}
+
+	async function onRun(file: File) {
+		runError = '';
+		const { gpx, error } = await readGpx(file);
+		if (!gpx) return (runError = error ?? '');
+		const r = fromText(gpx.text);
+		if (!r.course) return (runError = `Couldn't use ${file.name}. ${r.error}`);
+		runFile = gpx;
+		runCourse = r.course;
+	}
+
+	function addAid(atM: number) {
+		const next: AidStation[] = [...aid, { atM, label: 'Aid station', source: 'user' }];
+		aid = next.sort((a, b) => a.atM - b.atM);
+	}
+
+	function removeAid(i: number) {
+		aid = aid.filter((_, j) => j !== i);
+	}
+
+	onMount(async () => {
+		const d = await loadDraft();
+		if (d) {
+			hasSaved = true;
+			name = d.race.name;
+			distanceType = d.race.distanceType;
+			customSwim = d.race.customSwimM?.toString() ?? '';
+			customBike = d.race.customBikeKm?.toString() ?? '';
+			customRun = d.race.customRunKm?.toString() ?? '';
+			date = d.race.date;
+			startTime = d.race.startTime || '08:00';
+			if (d.bikeGpx) {
+				const r = fromText(d.bikeGpx.text);
+				if (r.course) {
+					bikeFile = d.bikeGpx;
+					bikeCourse = r.course;
+					aid = d.aidStations ?? r.course.aidStations;
+				}
+			}
+			if (d.runGpx) {
+				const r = fromText(d.runGpx.text);
+				if (r.course) {
+					runFile = d.runGpx;
+					runCourse = r.course;
+				}
+			}
+		}
+		loaded = true;
+	});
+
+	// Autosave the draft (debounced) once the stored one has been restored.
+	$effect(() => {
+		if (!loaded) return;
+		const patch = {
+			race: raceDetails(),
+			bikeGpx: bikeFile,
+			runGpx: runFile,
+			aidStations: bikeCourse ? $state.snapshot(aid) : null
+		};
+		const t = setTimeout(() => {
+			void patchDraft(patch);
+			hasSaved = true;
+		}, 250);
+		return () => clearTimeout(t);
+	});
+
+	async function next() {
+		if (!canContinue) return;
+		await patchDraft({
+			race: raceDetails(),
+			bikeGpx: bikeFile,
+			runGpx: runFile,
+			aidStations: $state.snapshot(aid)
+		});
+		await goto(resolve('/plan/new/athlete'));
+	}
+
+	async function startOver() {
+		await clearDraft();
+		name = '';
+		distanceType = '70.3';
+		customSwim = customBike = customRun = '';
+		date = '';
+		startTime = '08:00';
+		bikeFile = runFile = null;
+		bikeCourse = runCourse = null;
+		aid = [];
+		bikeError = runError = '';
+		hasSaved = false;
+	}
+
+	const std = $derived(distanceType === 'custom' ? null : raceDistances({ ...raceDetails() }));
+</script>
+
+<svelte:head><title>Your course · Pacecard</title></svelte:head>
+
+<AppShell>
+	<AppHeader label="Step 1 of 2" />
+
+	<div class="px-6 pt-3">
+		<h1 class="m-0 num text-[44px] leading-[0.95] font-extrabold tracking-tight uppercase">
+			Your course
+		</h1>
+		<p class="mt-2.5 text-sm leading-[1.45] text-muted">
+			Drop the GPX files from the race website. We read the climbs, the descents and where you can
+			eat.
+		</p>
+	</div>
+
+	<div class="flex flex-col gap-1.5 px-6 pt-4">
+		<label for="race" class="text-xs font-semibold text-muted">Race</label>
+		<input
+			id="race"
+			bind:value={name}
+			placeholder="e.g. IRONMAN 70.3 Rapperswil-Jona"
+			autocomplete="off"
+			class="box-border h-12 rounded-xl border border-[#DCDCD5] bg-white px-3.5 text-[15px] font-semibold"
+		/>
+
+		<div role="group" aria-label="Distance" class="mt-1.5 flex flex-wrap gap-1.5">
+			{#each TYPES as t (t.value)}
+				<button
+					type="button"
+					aria-pressed={distanceType === t.value}
+					onclick={() => (distanceType = t.value)}
+					class="min-h-11 rounded-full px-3 text-xs font-semibold {distanceType === t.value
+						? 'bg-ink text-white'
+						: 'border border-[#DCDCD5] bg-white text-ink'}"
+				>
+					{t.label}
+				</button>
+			{/each}
+		</div>
+		{#if std}
+			<p class="text-xs text-muted">
+				Swim {formatMeters(std.swimM)} m · bike {formatKm(std.bikeM, 0)} km · run {formatKm(
+					std.runM,
+					1
+				)} km
+			</p>
+		{/if}
+
+		{#if distanceType === 'custom'}
+			<div class="grid grid-cols-3 gap-2">
+				<div class="flex flex-col gap-1">
+					<label for="c-swim" class="text-xs font-semibold text-muted">Swim (m)</label>
+					<input
+						id="c-swim"
+						bind:value={customSwim}
+						inputmode="decimal"
+						placeholder="750"
+						class="box-border h-11 w-full rounded-xl border border-[#DCDCD5] bg-white px-3 text-sm font-semibold"
+					/>
+				</div>
+				<div class="flex flex-col gap-1">
+					<label for="c-bike" class="text-xs font-semibold text-muted">Bike (km)</label>
+					<input
+						id="c-bike"
+						bind:value={customBike}
+						inputmode="decimal"
+						placeholder="20"
+						class="box-border h-11 w-full rounded-xl border border-[#DCDCD5] bg-white px-3 text-sm font-semibold"
+					/>
+				</div>
+				<div class="flex flex-col gap-1">
+					<label for="c-run" class="text-xs font-semibold text-muted">Run (km)</label>
+					<input
+						id="c-run"
+						bind:value={customRun}
+						inputmode="decimal"
+						placeholder="5"
+						class="box-border h-11 w-full rounded-xl border border-[#DCDCD5] bg-white px-3 text-sm font-semibold"
+					/>
+				</div>
+			</div>
+			{#if !distancesOk && (customSwim || customBike || customRun)}
+				<p class="text-xs font-medium text-[#B42318]">
+					Use swim 100–10,000 m, bike 5–400 km and run 1–100 km.
+				</p>
+			{/if}
+		{/if}
+
+		<div class="mt-1.5 grid grid-cols-[1fr_auto] gap-2">
+			<div class="flex flex-col gap-1">
+				<label for="date" class="text-xs font-semibold text-muted">Date</label>
+				<input
+					id="date"
+					type="date"
+					bind:value={date}
+					class="box-border h-11 w-full rounded-xl border border-[#DCDCD5] bg-white px-3 text-sm font-semibold"
+				/>
+			</div>
+			<div class="flex flex-col gap-1">
+				<label for="start" class="text-xs font-semibold text-muted">Start time</label>
+				<input
+					id="start"
+					type="time"
+					bind:value={startTime}
+					class="box-border h-11 rounded-xl border border-[#DCDCD5] bg-white px-3 text-sm font-semibold"
+				/>
+			</div>
+		</div>
+	</div>
+
+	<div class="flex flex-col gap-2 px-6 pt-[18px]">
+		{#if bikeCourse && bikeFile}
+			<CourseCard course={bikeCourse} aidStations={aid} onAddAid={addAid} />
+			{#each bikeCourse.warnings as w (w)}
+				<p
+					role="status"
+					class="rounded-xl bg-[#FFF4D6] px-3 py-2 text-xs font-medium text-[#7A4B00]"
+				>
+					{w}
+				</p>
+			{/each}
+		{/if}
+		{#if bikeError}
+			<p role="alert" class="rounded-xl bg-[#FDE8E6] px-3 py-2 text-sm font-medium text-[#B42318]">
+				{bikeError}
+			</p>
+		{/if}
+	</div>
+
+	<div class="flex flex-col gap-2 px-6 pt-4">
+		{#if bikeCourse && bikeFile}
+			<div class="flex items-center gap-3 rounded-[14px] border border-line bg-white px-3.5 py-3">
+				<svg
+					width="20"
+					height="20"
+					viewBox="0 0 24 24"
+					aria-hidden="true"
+					fill="none"
+					stroke="#0E1116"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M20 6L9 17l-5-5" />
+				</svg>
+				<div class="min-w-0 grow">
+					<div class="truncate text-sm font-semibold">{bikeFile.fileName}</div>
+					<div class="text-xs text-muted">
+						{aid.length === 0
+							? 'No aid stations found'
+							: `${aid.length} aid station${aid.length === 1 ? '' : 's'} found`} · tap the elevation profile
+						to add more
+					</div>
+				</div>
+			</div>
+			<AidStationList
+				aidStations={aid}
+				distanceM={bikeCourse.distanceM}
+				onAdd={addAid}
+				onRemove={removeAid}
+			/>
+			<GpxDrop label="Replace bike course GPX" onFile={onBike}>Replace bike course</GpxDrop>
+		{:else}
+			<GpxDrop label="Bike course GPX file" onFile={onBike} big>
+				Add bike course (GPX) <span class="font-normal text-muted">· or drop the file here</span>
+			</GpxDrop>
+		{/if}
+
+		{#if runCourse && runFile}
+			<div class="flex items-center gap-3 rounded-[14px] border border-line bg-white px-3.5 py-3">
+				<svg
+					width="20"
+					height="20"
+					viewBox="0 0 24 24"
+					aria-hidden="true"
+					fill="none"
+					stroke="#0E1116"
+					stroke-width="2"
+					stroke-linecap="round"
+					stroke-linejoin="round"
+				>
+					<path d="M20 6L9 17l-5-5" />
+				</svg>
+				<div class="min-w-0 grow">
+					<div class="truncate text-sm font-semibold">{runFile.fileName}</div>
+					<div class="text-xs text-muted">
+						Run course · {formatKm(runCourse.distanceM)} km · {formatMeters(runCourse.gainM)} m climbing
+					</div>
+				</div>
+				<button
+					type="button"
+					onclick={() => {
+						runFile = null;
+						runCourse = null;
+					}}
+					class="min-h-11 rounded-lg px-2 text-xs font-semibold text-muted"
+				>
+					Remove
+				</button>
+			</div>
+		{:else}
+			<GpxDrop label="Run course GPX file (optional)" onFile={onRun}>
+				Add run course <span class="font-normal text-muted">(optional)</span>
+			</GpxDrop>
+		{/if}
+		{#if runError}
+			<p role="alert" class="rounded-xl bg-[#FDE8E6] px-3 py-2 text-sm font-medium text-[#B42318]">
+				{runError}
+			</p>
+		{/if}
+	</div>
+
+	<div class="mt-auto px-6 pt-4 pb-7">
+		<Cta arrow disabled={!canContinue} onclick={next}>Continue</Cta>
+		{#if !canContinue}
+			<p class="mt-2 text-center text-xs text-muted">
+				{bikeCourse ? 'Pick the race date to continue.' : 'Add your bike course to continue.'}
+			</p>
+		{/if}
+		{#if hasSaved || bikeFile}
+			<button
+				type="button"
+				onclick={startOver}
+				class="mx-auto mt-2 flex min-h-11 items-center px-3 text-xs font-semibold text-muted underline"
+			>
+				Start over
+			</button>
+		{/if}
+	</div>
+</AppShell>

@@ -20,7 +20,9 @@
 		<span class="mk">17–21</span><span class="mb">≤250</span>
 	</div>
 	<div class="mc" style="flex: 9 1 0">
-		<span class="mk">21–30</span><span class="mb">{m.bike_strip_spin()}</span>
+		<span class="mk">21–30</span><span class="mb" class:long={m.bike_strip_spin().length > 4}>
+			{m.bike_strip_spin()}
+		</span>
 	</div>
 	<div class="mc" style="flex: 9 1 0"><span class="mk">30–36</span><span class="mb">205</span></div>
 	<div class="mc bg-accent" style="flex: 9 1 0">
@@ -52,12 +54,19 @@
 		font-size: 18px;
 		line-height: 0.9;
 	}
+	/* Longer words than "SPIN" (German "LOCKER") must fit the 9 km cell. */
+	.mb.long {
+		font-size: 14px;
+	}
 	@media (min-width: 640px) {
 		.mc {
 			padding: 6px 8px;
 		}
 		.mb {
 			font-size: 30px;
+		}
+		.mb.long {
+			font-size: 21px;
 		}
 	}
 </style>

@@ -29,11 +29,12 @@ test('German landing at /de, hreflang, and the language switch', async ({ page }
 	// German legal pages, marked as drafts.
 	await page.locator('footer').getByRole('link', { name: 'Datenschutz' }).click();
 	await expect(page).toHaveURL(/\/de\/privacy$/);
+	await hydrated(page);
 	await expect(page.getByTestId('legal-draft-note')).toContainText('Entwurf');
 
 	// Switch to English: the same page without the prefix, and the choice is remembered.
 	await page.getByTestId('language-switch').first().getByRole('link', { name: 'English' }).click();
-	await expect(page).toHaveURL(/\/privacy$/);
+	await expect(page).toHaveURL(/:\d+\/privacy$/);
 	await hydrated(page);
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 	expect((await page.context().cookies()).find((c) => c.name === 'pc_locale')?.value).toBe('en');

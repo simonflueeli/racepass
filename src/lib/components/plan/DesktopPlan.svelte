@@ -83,11 +83,11 @@
 		</div>
 		<SplitBar prediction={p} />
 		<div class="rounded-[20px] border border-line bg-card">
-			<div class="flex items-center justify-between px-[18px] py-3.5">
+			<div class="flex items-center justify-between gap-3 px-[18px] py-3.5">
 				<span class="text-[11px] font-bold tracking-[0.07em] text-[#2457E6] uppercase">
 					{m.leg_swim()} · {formatKm(data.distances.swimM)} km
 				</span>
-				<span>
+				<span class="whitespace-nowrap">
 					<span class="num text-[22px] font-extrabold">{formatDuration(p.swimS)}</span>
 					<span class="text-xs text-muted">{formatPace(p.swim.paceSPer100m)} /100 m</span>
 				</span>

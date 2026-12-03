@@ -12,14 +12,7 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter(),
-			prerender: {
-				// Landing links to app routes that are not prerendered (login, plan flow).
-				handleHttpError: ({ path, message }) => {
-					if (path === '/login' || path.startsWith('/plan/')) return;
-					throw new Error(message);
-				}
-			}
+			adapter: adapter()
 		})
 	],
 	// Better Auth's SvelteKit helper imports @sveltejs/kit; if Vite pre-bundles it separately, thrown

@@ -12,6 +12,7 @@ import {
 	type Prediction,
 	type RaceSetup
 } from '#lib/engine-client.ts';
+import { timezoneFor } from '#lib/timezone.ts';
 import { MAX_GPX_BYTES, courseFromText, raceDistances } from '#lib/plan-flow.ts';
 import type { CreateRaceInput, PatchRaceInput } from '#lib/race-schema.ts';
 
@@ -140,6 +141,7 @@ export async function createRace(
 				distanceType: input.race.distanceType,
 				date: input.race.date || null,
 				startTime,
+				timezone: timezoneFor(bike.start.lat, bike.start.lon),
 				bikeCourseId: bikeId,
 				runCourseId: runId,
 				goalType: setup.goal.type,

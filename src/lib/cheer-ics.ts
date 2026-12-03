@@ -1,9 +1,11 @@
 /**
  * iCalendar (RFC 5545) builder for the public cheer link. Pure TypeScript.
  *
- * Times are FLOATING local times (no TZID, no "Z"): the `race.timezone` column is still null, so
- * the calendar app places each event at the same wall-clock time wherever the viewer is. When the
- * timezone is stored, emit `DTSTART;TZID=<zone>:...` here instead.
+ * With a known race timezone, times are emitted as `DTSTART;TZID=<IANA zone>:local` (the wall clock
+ * at the venue, so a viewer in another country sees the right moment). We deliberately do NOT
+ * embed a VTIMEZONE block: Apple Calendar, Google Calendar and Outlook all resolve IANA TZIDs, and
+ * an embedded block would need DST rules we do not ship. `X-WR-TIMEZONE` is added for Google.
+ * Without a timezone, times are FLOATING local times (no TZID, no "Z").
  */
 export interface IcsSpot {
 	label: string;
@@ -18,6 +20,8 @@ export interface IcsInput {
 	raceName: string;
 	/** Race date "YYYY-MM-DD". */
 	date: string;
+	/** IANA zone of the race; null/undefined emits floating times. */
+	timezone?: string | null;
 	spots: IcsSpot[];
 	/** DTSTAMP, injectable for tests. */
 	now?: Date;
@@ -70,6 +74,9 @@ export function buildCheerIcs(i: IcsInput): string {
 	const base = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 	const dur = (i.durationMin ?? 15) * 60_000;
 	const dtstamp = stamp(i.now ?? new Date());
+	const tz = i.timezone && /^[A-Za-z0-9_+\-/]+$/.test(i.timezone) ? i.timezone : null;
+	const dtProp = (name: 'DTSTART' | 'DTEND', d: Date) =>
+		`${name}${tz ? `;TZID=${tz}` : ''}:${floating(d)}`;
 
 	const lines: string[] = [
 		'BEGIN:VCALENDAR',
@@ -79,6 +86,7 @@ export function buildCheerIcs(i: IcsInput): string {
 		'METHOD:PUBLISH',
 		`X-WR-CALNAME:${escapeIcsText(`Cheer for ${i.displayName} · ${i.raceName}`)}`
 	];
+	if (tz) lines.push(`X-WR-TIMEZONE:${tz}`);
 	let dayOffset = 0;
 	let prevMin = -1;
 	i.spots.forEach((s, idx) => {
@@ -93,8 +101,8 @@ export function buildCheerIcs(i: IcsInput): string {
 			'BEGIN:VEVENT',
 			`UID:${i.slug}-${idx + 1}@pacecard.app`,
 			`DTSTAMP:${dtstamp}`,
-			`DTSTART:${floating(start)}`,
-			`DTEND:${floating(end)}`,
+			dtProp('DTSTART', start),
+			dtProp('DTEND', end),
 			`SUMMARY:${escapeIcsText(`Cheer for ${i.displayName}: ${s.label}`)}`,
 			`DESCRIPTION:${escapeIcsText(`${s.note}. ${i.raceName}. Planned time from ${i.displayName}'s race plan, not live tracking.`)}`,
 			'END:VEVENT'

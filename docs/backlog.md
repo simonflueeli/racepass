@@ -13,10 +13,6 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
 - Validate the engine on real GPX exports (race websites, Garmin, Komoot, Strava), ideally the
   real Rapperswil-Jona course. Only synthetic fixtures are tested so far.
 - Privacy policy and terms (placeholders at `/privacy`, `/terms`).
-- Remove the temporary prerender tolerance for `/login` and `/plan/*` in `vite.config.ts` and the
-  `svelte/no-navigation-without-resolve` override for landing files, now that those routes exist.
-- Race timezone is null: derive it from the course start lat/lon; "days to go" and cheer .ics use
-  floating local time until then.
 
 ## Polish
 

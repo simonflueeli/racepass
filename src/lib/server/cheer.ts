@@ -8,6 +8,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import type { Db } from './db/index';
 import * as t from './db/schema';
 import { hasRaceAccess } from './entitlements';
+import { ensureRaceTimezone } from './race-timezone';
 import { getFullPlan, isFullPlan } from './plans';
 import type { PlanInputs } from './races';
 import type { CheerView } from '#lib/cheer-format.ts';
@@ -121,6 +122,8 @@ export interface PublicCheer {
 	raceName: string;
 	/** "YYYY-MM-DD" or null. */
 	date: string | null;
+	/** IANA zone of the race (from the course start), null when unknown. */
+	timezone: string | null;
 	distances: { swimM: number; bikeM: number; runM: number };
 	/** Target finish time in seconds when the athlete set one. */
 	targetS: number | null;
@@ -155,6 +158,8 @@ export async function loadPublicCheer(
 			ownerId: t.race.userId,
 			raceName: t.race.name,
 			date: t.race.date,
+			timezone: t.race.timezone,
+			bikeCourseId: t.race.bikeCourseId,
 			goalType: t.race.goalType,
 			goalTimeS: t.race.goalTimeS
 		})
@@ -164,6 +169,11 @@ export async function loadPublicCheer(
 		.get();
 	if (!row || !row.enabled) notActive();
 	if (!(await hasRaceAccess(db, row.ownerId, row.raceId))) notActive();
+	const { timezone } = await ensureRaceTimezone(db, {
+		id: row.raceId,
+		timezone: row.timezone,
+		bikeCourseId: row.bikeCourseId
+	});
 
 	const latest = await db
 		.select()
@@ -190,6 +200,7 @@ export async function loadPublicCheer(
 		displayName: row.displayName,
 		raceName: row.raceName,
 		date: row.date,
+		timezone,
 		distances: { swimM: setup.swimM, bikeM: setup.bikeM, runM: setup.runM },
 		targetS: row.goalType === 'target' && row.goalTimeS ? row.goalTimeS : null,
 		spots: cheer.map((s) => ({ label: s.label, note: s.note, clockTime: s.clockTime }))

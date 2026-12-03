@@ -46,6 +46,11 @@ change it only on purpose, since UI and server code depend on it.
   physically inconsistent: realistic physics wins (CdA TT 0.24, Crr 0.004). The calibration test
   (mockup athlete: FTP 280, swim 1:50/100 m, run threshold 4:25/km, 70.3, synthetic 2-loop course)
   checks power targets, run paces, fuel rates and a 4:54–5:06 total (currently ≈ 5:03).
+- Race timezone: `race.timezone` (IANA) is derived offline from the bike course start with
+  `timezoneFor()` in `src/lib/timezone.ts` (`@photostructure/tz-lookup`, server-only: ~73 KB, ~29 KB gzip in
+  the Worker; never import it from client code, use `src/lib/zone-date.ts` for date math). Set on
+  create and lazily backfilled by `getOwnedRace`/`loadPublicCheer`. Cheer .ics uses `TZID=<zone>`
+  (no VTIMEZONE block; floating when unknown); "days to go" uses the race zone.
 - Fuel item `atS` is race clock; bike-leg views subtract the bike start time.
 - Full (paid) plans are computed and returned only server-side after an entitlement check.
   Entitlements are written only by `fulfillCheckoutSession` (`src/lib/server/payments.ts`) after

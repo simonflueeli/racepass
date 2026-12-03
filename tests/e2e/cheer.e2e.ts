@@ -103,7 +103,7 @@ test('owner enables the cheer link, family sees it signed out, owner disables it
 	const body = await ics.text();
 	expect(body).toContain('BEGIN:VCALENDAR\r\n');
 	expect(body.match(/BEGIN:VEVENT/g)!.length).toBe(await spots.count());
-	expect(body).toContain('DTSTART:20990614T');
+	expect(body).toMatch(/DTSTART(;TZID=[A-Za-z_+/-]+)?:20990614T/);
 	await expect(fam.getByRole('link', { name: 'Add to calendar' })).toHaveAttribute(
 		'href',
 		/calendar\.ics$/

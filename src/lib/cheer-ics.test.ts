@@ -14,6 +14,22 @@ const input = {
 	now: new Date('2027-01-02T03:04:05Z')
 };
 
+describe('ics with a timezone', () => {
+	const out = buildCheerIcs({ ...input, timezone: 'Europe/Zurich' });
+	const lines = out.split('\r\n');
+	it('emits TZID times, still without Z', () => {
+		expect(lines).toContain('DTSTART;TZID=Europe/Zurich:20270614T084100');
+		expect(lines).toContain('DTEND;TZID=Europe/Zurich:20270614T085600');
+		expect(lines).toContain('X-WR-TIMEZONE:Europe/Zurich');
+		expect(lines.some((l) => /^DTSTART:/.test(l))).toBe(false);
+	});
+	it('ignores a malformed zone and stays floating', () => {
+		expect(buildCheerIcs({ ...input, timezone: 'bad zone;x' })).toContain(
+			'DTSTART:20270614T084100'
+		);
+	});
+});
+
 describe('ics', () => {
 	const ics = buildCheerIcs(input);
 	const lines = ics.split('\r\n');

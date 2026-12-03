@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from './db/index';
 import { race } from './db/schema';
+import { ensureRaceTimezone } from './race-timezone';
 
 type WithUser = { locals: App.Locals };
 
@@ -27,5 +28,6 @@ export async function getOwnedRace(db: Db, userId: string, raceId: string) {
 		.where(and(eq(race.id, raceId), eq(race.userId, userId)))
 		.get();
 	if (!row) error(404, 'Race not found');
-	return row;
+	// Backfill the timezone of races created before it was derived.
+	return ensureRaceTimezone(db, row);
 }

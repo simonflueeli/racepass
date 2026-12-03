@@ -49,6 +49,7 @@
 		"wrangler": "^4.162.0"
 	},
 	"dependencies": {
+		"@photostructure/tz-lookup": "^11.8.0",
 		"better-auth": "^1.7.29",
 		"drizzle-orm": "^0.45.4",
 		"idb-keyval": "^6.3.0",

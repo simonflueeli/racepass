@@ -12,6 +12,7 @@ export const GET: RequestHandler = async ({ params }) => {
 		displayName: c.displayName,
 		raceName: c.raceName,
 		date: c.date,
+		timezone: c.timezone,
 		spots: c.spots
 	});
 	return new Response(ics, {

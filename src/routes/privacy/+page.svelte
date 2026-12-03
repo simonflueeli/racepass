@@ -73,10 +73,12 @@
 
 	<h2>3. Cookies and similar technologies</h2>
 	<p>
-		We use one cookie: the session cookie that keeps you signed in (HttpOnly, SameSite=Lax, Secure
-		on the live site, up to 30 days). It is strictly necessary, so no consent banner is shown. We
-		use no advertising, analytics or tracking cookies. Local storage in your browser (see above) is
-		used only to make the app work.
+		We use two cookies: the session cookie that keeps you signed in (HttpOnly, SameSite=Lax, Secure
+		on the live site, up to 30 days), and <code>pc_currency</code>, which only remembers whether you
+		chose to see prices in EUR or CHF. Both are strictly necessary for the service you request, so
+		no consent banner is shown. We use the country Cloudflare derives from your IP address only to
+		pick the default currency; it is not stored. We use no advertising, analytics or tracking
+		cookies. Local storage in your browser (see above) is used only to make the app work.
 	</p>
 
 	<h2>4. Why we use your data (legal bases)</h2>

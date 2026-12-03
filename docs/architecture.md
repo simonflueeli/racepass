@@ -196,6 +196,8 @@ Paid access rule: full plan only if an active entitlement for that race_id exist
 - **Reliability:** deterministic, versioned engine (`engine_version` per plan); recompute creates a new version.
 - **Accessibility:** 4.5:1 contrast, real buttons/labels, 44 px targets.
 - **Ops:** Sentry; D1 Time Travel (30 days); preview env per PR; deploy main after tests.
+- **Security headers / CSP:** SvelteKit's `csp` option (vite.config.ts) emits a nonce-based CSP on dynamic pages and a hash-based `<meta>` CSP on prerendered pages: self only, plus Google Fonts (styles/fonts) and `accounts.google.com` as form target; no Stripe or Google JS (both are redirects); `img-src` self/data/blob; same-origin service worker and manifest. `hooks.server.ts` adds HSTS, nosniff, Referrer-Policy, Permissions-Policy, X-Frame-Options and `frame-ancestors 'none'`; the root `_headers` file repeats them for prerendered pages and static assets, which never reach the Worker. e2e (`security.e2e.ts`, `exports.e2e.ts`) fails on any CSP violation.
+- **Error logging:** `handleError` in `hooks.server.ts` / `hooks.client.ts` writes one JSON line (`event: unhandled_error`, errorId, routeId, status, scrubbed message/stack; no URLs, emails or tokens) via `src/lib/error-log.ts` and returns the id, shown by `+error.svelte`. Read it in Workers Logs or `wrangler tail`. To add Sentry later: init it in both hooks files and call its capture function next to `logError`; allow its ingest host in `connect-src`.
 - **Legal:** keep "not affiliated with IRONMAN or any race organiser"; no race logos.
 
 ## Implementation plan
@@ -224,7 +226,7 @@ racepass/
 4. **M3 · Accounts:** Better Auth, claim draft, My races, athlete profile.
 5. **M4 · Payments + full plan:** Stripe Checkout/webhook, entitlements, paywall, plan, fuel, desktop. Gate: real €19 purchase unlocks on a second device.
 6. **M5 · Exports + cheer link:** sticker PDF, plan PDF, lock-screen PNG, cheer page, .ics, OG image, PWA offline.
-7. **Launch:** legal pages, export/deletion, Sentry, Workers Paid.
+7. **Launch:** legal pages (drafts written, lawyer review open), export/deletion, security headers and error logging (done; Sentry optional), Workers Paid.
 8. **M6 · Weather (v1.1).**
 9. **M7 · Review + calibration (v1.1).**
 

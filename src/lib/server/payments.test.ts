@@ -313,7 +313,20 @@ describe('createCheckout', () => {
 		origin: 'http://localhost:4173',
 		isDev: false,
 		stripe: null,
+		withdrawalWaiverAt: Date.UTC(2027, 0, 2, 3, 4, 5),
 		...over
+	});
+
+	it('refuses without the withdrawal waiver consent and records it in the metadata', async () => {
+		const { api, created } = fakeStripe();
+		const env = { STRIPE_PRICE_RACE_PASS: 'price_race' };
+		const none = await base({ stripe: api, env, withdrawalWaiverAt: undefined });
+		expect((await thrownStatus(createCheckout(none))).status).toBe(400);
+		expect(created).toHaveLength(0);
+		await createCheckout(await base({ stripe: api, env }));
+		expect(created[0]).toMatchObject({
+			metadata: { withdrawalWaiverAt: '2027-01-02T03:04:05.000Z' }
+		});
 	});
 
 	it('creates a Stripe Checkout Session from env prices and session metadata', async () => {

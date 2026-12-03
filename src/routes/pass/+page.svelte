@@ -21,6 +21,7 @@
 	let needsDraft = $state(false);
 	let busy = $state(false);
 	let alreadyHave = $state(false);
+	let consent = $state(false);
 
 	const freeTime = $derived(
 		data.race?.totalS != null ? formatDuration(data.race.totalS) : draftTime
@@ -29,7 +30,8 @@
 	const kind = $derived<Kind>(choice === 'race' ? 'race_pass' : 'season_pass');
 
 	function toLogin(k: Kind) {
-		const next = `/pass?checkout=${k}`;
+		// Consent was ticked on this page before signing in; it travels with the return URL.
+		const next = `/pass?checkout=${k}&consent=1`;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- login lives outside the route types
 		return goto(`/login?next=${encodeURIComponent(next)}`);
 	}
@@ -39,7 +41,7 @@
 		const res = await fetch('/api/checkout', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ kind: k, raceId })
+			body: JSON.stringify({ kind: k, raceId, withdrawalWaiver: true })
 		}).catch(() => null);
 		if (!res) {
 			busy = false;
@@ -65,9 +67,13 @@
 
 	/** Saved race → checkout. Draft only → save it (signing in first if needed), then checkout. */
 	async function buy(k: Kind = kind, auto = false) {
-		busy = true;
 		error = note = '';
 		needsDraft = false;
+		if (!consent) {
+			error = 'Please tick the box: we need your consent to give you immediate access.';
+			return;
+		}
+		busy = true;
 		if (data.race) return startCheckout(k, data.race.id);
 
 		const d = await loadDraft();
@@ -108,10 +114,14 @@
 		const url = new URL(location.href);
 		const auto = url.searchParams.get('checkout');
 		if (auto === 'race_pass' || auto === 'season_pass') {
+			const consented = url.searchParams.get('consent') === '1';
 			url.searchParams.delete('checkout');
+			url.searchParams.delete('consent');
 			history.replaceState(history.state, '', url.pathname + url.search);
 			choice = auto === 'race_pass' ? 'race' : 'season';
-			if (!data.hasAccess) void buy(auto, true);
+			// Only start by itself when the buyer already ticked the consent box before signing in.
+			if (consented) consent = true;
+			if (!data.hasAccess && consented) void buy(auto, true);
 		}
 	});
 
@@ -289,6 +299,19 @@
 					)}.
 				</p>
 			{/if}
+			<label class="mb-3 flex items-start gap-3 text-[13px] leading-snug text-[#3F4450]">
+				<input
+					type="checkbox"
+					bind:checked={consent}
+					data-testid="withdrawal-consent"
+					class="mt-0.5 h-5 w-5 shrink-0 accent-[#0E1116]"
+				/>
+				<span>
+					I want immediate access to the digital content and I understand that I waive my 14-day
+					right of withdrawal once it is delivered.
+					<a href={resolve('/terms')} class="underline">Terms</a>
+				</span>
+			</label>
 			<Cta onclick={() => void buy()} disabled={busy}>
 				{busy
 					? 'Opening checkout…'

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { gotoApp, hydrated, signIn, uniqueEmail } from './helpers';
+import { gotoApp, hydrated, signIn, trackCsp, uniqueEmail } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -48,6 +48,7 @@ async function grab(page: Page, testId: string) {
 test('export page: paywalled, then sticker sheet, lock screen and plan PDF download', async ({
 	page
 }) => {
+	const csp = trackCsp(page);
 	const raceId = await saveFixtureRace(page);
 
 	// No Race Pass yet: the export page sends the owner to the paywall for this race.
@@ -87,4 +88,7 @@ test('export page: paywalled, then sticker sheet, lock screen and plan PDF downl
 	await page.getByRole('link', { name: 'Export PDF & sticker' }).click();
 	await expect(page).toHaveURL(new RegExp(`/races/${raceId}/export$`));
 	if (EVIDENCE) await page.screenshot({ path: path.join(EVIDENCE, 'export-page-1440.png') });
+
+	// Generating the PDFs/PNG and the whole flow raised no Content-Security-Policy violation.
+	csp.expectNone();
 });

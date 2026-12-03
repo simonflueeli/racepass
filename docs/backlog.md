@@ -19,12 +19,6 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
 
 ## Polish
 
-- Desktop bike chart strip: "≤255 W" label wraps, short sections truncate to "Clim…".
-- Mobile landing header hides the anchor links and "Log in" (no menu).
-- `PredictionSummary.svelte` duplicates the free prediction page markup; refactor to one component.
-- Desktop fuel page reuses the 480 px column; design a wide layout.
-- Section terrain column lacks grade ("Climb 1 · 6%"): add avg grade to `BikeSectionPlan` output.
-- No-power-meter (`ftpW: null`) plan rendering has no test.
 - Aid-station editing UI on saved races (PATCH API exists).
 - Loop count override in step 1 (auto-detection only).
 

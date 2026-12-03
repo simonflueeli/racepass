@@ -138,6 +138,8 @@ export interface BikeSectionPlan {
 	label: string;
 	startM: number;
 	endM: number;
+	/** Average grade of the section as a fraction (0.06 = 6 %); negative on descents. */
+	avgGrade: number;
 	/** Steady target; null when mode is 'spin' or the athlete has no power data. */
 	targetW: number | null;
 	/** Upper limit on climbs. */

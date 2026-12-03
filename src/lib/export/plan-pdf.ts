@@ -6,7 +6,7 @@
 import { formatDate, formatDuration, formatHM, formatKm, formatPace } from '#lib/format.ts';
 import { Builder, COLORS, type Face, type Measure, type Page } from './draw.ts';
 import { clockAt, hasPower, km, km1, type ExportPlan } from './data.ts';
-import { sectionTargetShort } from '#lib/plan-format.ts';
+import { sectionTargetShort, sectionTerrain } from '#lib/plan-format.ts';
 
 export const A4_PORTRAIT = { width: 210, height: 297 } as const;
 
@@ -309,18 +309,18 @@ function bikeTable(f: Flow, d: ExportPlan) {
 		sub,
 		[
 			{ title: 'Km', w: 18, face: 'semi' },
-			{ title: 'Section', w: 30 },
+			{ title: 'Section', w: 38 },
 			{ title: 'Target', w: 22, face: 'numx', align: 'end' },
 			{ title: 'Speed', w: 18, align: 'end' },
 			{ title: 'Time', w: 16, align: 'end' },
-			{ title: 'Cue', w: CW - 104, wrap: true }
+			{ title: 'Cue', w: CW - 112, wrap: true }
 		],
 		p.bike.sections.map((s) => {
 			const t = sectionTargetShort(s);
 			return {
 				cells: [
 					`${km(s.startM)}–${km(s.endM)}`,
-					multi ? `L${s.loop} · ${s.label}` : s.label,
+					multi ? `L${s.loop} · ${sectionTerrain(s)}` : sectionTerrain(s),
 					t.text,
 					`${s.speedKmh.toFixed(1)} km/h`,
 					formatDuration(s.durationS, 'ms'),

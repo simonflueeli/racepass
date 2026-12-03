@@ -189,6 +189,7 @@ export function simulateBike(
 			label: s.label,
 			startM: s.startM,
 			endM: s.endM,
+			avgGrade: s.avgGrade,
 			targetW: hasPower && pc.mode === 'steady' ? pc.targetW : null,
 			capW: hasPower && pc.mode === 'cap' ? pc.capW : null,
 			mode: pc.mode,

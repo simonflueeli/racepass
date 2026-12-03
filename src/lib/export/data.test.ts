@@ -22,6 +22,7 @@ const sec = (o: Partial<BikeSectionPlan>): BikeSectionPlan => ({
 	label: 'Flat',
 	startM: 0,
 	endM: 10000,
+	avgGrade: 0,
 	targetW: 210,
 	capW: null,
 	mode: 'steady',

@@ -4,7 +4,15 @@
 	import { resolve } from '$app/paths';
 	import BikeProfile from '#lib/components/plan/BikeProfile.svelte';
 	import SplitBar from '#lib/components/app/SplitBar.svelte';
-	import { bikeStartS, fuelTimeLabel, sectionKm, sectionTargetShort } from '#lib/plan-format.ts';
+	import {
+		bikeStartS,
+		fuelTimeLabel,
+		sectionKm,
+		sectionLabelShort,
+		sectionTargetCompact,
+		sectionTargetShort,
+		sectionTerrain
+	} from '#lib/plan-format.ts';
 	import { formatDate, formatDuration, formatHM, formatKm, formatPace } from '#lib/format.ts';
 	import type { FullPlanData } from '#lib/server/plans.ts';
 
@@ -26,6 +34,10 @@
 	const axis = $derived(
 		[0, 1, 2, 3, 4].map((i) => Math.round((fromM + ((toM - fromM) * i) / 4) / 1000))
 	);
+	// Strip labels adapt to the pixel width of their section; the full text is always in the title.
+	let stripW = $state(0);
+	const pxOf = (s: { startM: number; endM: number }) =>
+		toM > fromM ? ((s.endM - s.startM) / (toM - fromM)) * stripW : 0;
 	const bikeFuel = $derived(p.fuel.items.filter((i) => i.leg === 'bike'));
 	const raceLine = $derived(
 		[data.race.name, formatDate(data.race.date)].filter(Boolean).join(' · ')
@@ -138,17 +150,24 @@
 					</div>
 				{/if}
 			</div>
-			<div class="mt-[18px] flex text-xs font-semibold">
+			<div class="mt-[18px] flex text-xs font-semibold" bind:clientWidth={stripW}>
 				{#each sections as s (s.sectionIndex)}
 					{@const t = sectionTargetShort(s)}
+					{@const px = pxOf(s)}
 					<div
-						class="min-w-0 overflow-hidden pb-1.5 pl-0.5 {t.kind === 'cap'
+						class="min-w-0 overflow-hidden pb-1.5 pl-0.5 whitespace-nowrap {t.kind === 'cap'
 							? 'text-accent-dark'
 							: ''}"
 						style:flex="{s.endM - s.startM} 1 0"
+						title="{sectionTerrain(s)}: {t.text}"
+						data-testid="strip-label"
 					>
-						<span class="block truncate">{s.label}</span>
-						<span class="block num text-base font-extrabold">{t.text}</span>
+						{#if px >= 24}
+							<span class="block truncate">{px >= 96 ? s.label : sectionLabelShort(s)}</span>
+							<span class="block num text-base font-extrabold">
+								{#if px >= 64}{t.text}{:else if px >= 36}{sectionTargetCompact(s)}{:else}&nbsp;{/if}
+							</span>
+						{/if}
 					</div>
 				{/each}
 			</div>
@@ -183,7 +202,7 @@
 						{@const t = sectionTargetShort(s)}
 						<tr data-testid="table-row">
 							<td class="{td} whitespace-nowrap">{sectionKm(s)}</td>
-							<td class={td}>{s.label}</td>
+							<td class="{td} whitespace-nowrap">{sectionTerrain(s)}</td>
 							<td class="{tdn} {t.kind === 'cap' ? 'text-accent-dark' : ''}">{t.text}</td>
 							<td class={tdn}>{s.speedKmh.toFixed(1)}</td>
 							<td class={tdn}>{formatDuration(s.durationS)}</td>

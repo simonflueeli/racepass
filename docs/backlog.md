@@ -4,7 +4,16 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
 
 ## Before launch (must)
 
-- D1 migrations (0000–0004) are applied by the CI deploy job (`wrangler d1 migrations apply --remote`); for a manual first deploy run it once by hand.
+- German (i18n): have the German privacy policy and terms (`src/lib/components/legal/*De.svelte`,
+  marked "Entwurf — vor dem Launch anwaltlich prüfen lassen") reviewed together with the English
+  ones; fill the same `[OWNER: ...]` placeholders. Have a native speaker proofread
+  `messages/de.json` (tone "du"). Set `PUBLIC_SITE_ORIGIN` in `src/lib/site.ts` to the final
+  domain (hreflang and sitemap URLs in the prerendered pages).
+- Migration numbering: the locale column is `drizzle/0006_i18n_locale.sql` (journal idx 5; there is
+  no 0005 file). If another branch adds 0005, regenerate/renumber before merging so the journal
+  and files stay in order; D1 applies by file name.
+
+- D1 migrations (0000–0004, 0006) are applied by the CI deploy job (`wrangler d1 migrations apply --remote`); for a manual first deploy run it once by hand.
 - Weather (M6): set `BETTER_AUTH_URL`
   (MET User-Agent host and email links) or `WEATHER_USER_AGENT`; check Workers Logs for
   `weather_cron` after the first 6-hourly run. Mention MET Norway (CC BY 4.0) and weather emails
@@ -41,4 +50,11 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
 - Review: an FTP estimate from heart rate + speed alone (no power) is not reliable and is
   skipped; revisit if a validated model turns up.
 - Printed vinyl stickers (partner, price).
-- Garmin/Strava sync; native app wrappers; German translation; CHF prices.
+- Garmin/Strava sync; native app wrappers.
+- Swiss German spelling: "ss" instead of "ß" for visitors from CH/LI (e.g. a `de-CH` locale
+  generated from `de.json`, chosen by Accept-Language or the Cloudflare country).
+- The cheer 404 page is cached publicly for 60 s and renders in the first viewer's locale;
+  vary or skip the cache if that matters.
+- The dev test checkout (`/dev/checkout`, dev gate only) is English-only by design.
+- More languages: add the locale to `project.inlang/settings.json`, `LOCALES` in
+  `src/lib/i18n/resolve.ts`, `LOCALE_PREFIXES` in `src/params.js` and a `messages/<l>.json`.

@@ -155,7 +155,7 @@ Eighteen D1 tables (four from Better Auth). Bulky files in R2 by key. Plans stor
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| user, session, account, verification | Better Auth | Email, name, Google link, magic-link tokens; `user.weather_emails`, `user.review_emails` (default on) |
+| user, session, account, verification | Better Auth | Email, name, Google link, magic-link tokens; `user.weather_emails`, `user.review_emails` (default on), `user.locale` (en/de, null = not chosen) |
 | athlete_profile | user_id, swim_pace_s_per_100m, ftp_w, position, run_threshold_s_per_km, weight_kg, sweat_l_per_h, salty, cda_factor, carbs_factor, fluid_factor, run_hold_back, updated_at | Prefills next race (`GET /api/me/profile`); the last four from calibration (M7), null = engine default |
 | course | id, user_id, sport (bike/run), r2_gpx_key, r2_profile_key, distance_m, gain_m, loops, start_lat, start_lon, bbox | Profile JSON = resampled points + sections |
 | aid_station | id, course_id, km, label, source (gpx/user) | Editable |
@@ -374,6 +374,43 @@ First tasks:
   API rules, kept files, migration 0004, nudge job; `tests/e2e/review.e2e.ts` (confirm flow
   applying fuel/run adjustments to the next race, three kept files, nudge email + unsubscribe).
 
+## Languages: English + German (done)
+
+English (base) and German everywhere: UI, emails, cheer page, .ics, PDF/PNG exports.
+
+- **Messages:** Paraglide JS. Source catalogues `messages/en.json` and `messages/de.json`
+  (`project.inlang/settings.json`), compiled by the Vite plugin (and `npm run i18n`) into
+  tree-shakable functions in `src/lib/paraglide` (generated, git-ignored). Code imports `m` from
+  `#lib/i18n/index.ts` only. Plurals are separate keys (`_one` / `_n`). German uses "du" and ß.
+- **Which locale:** `resolveLocale()` in `src/lib/i18n/resolve.ts`, called once per request in
+  `hooks.server.ts` (`locals.locale`, `<html lang>`):
+  1. URL prefix for the public marketing pages: `/`, `/privacy`, `/terms` are English,
+     `/de`, `/de/privacy`, `/de/terms` German (route `[[lang=locale]]`, matcher `src/params.js`).
+     All six are prerendered with hreflang alternates (+ x-default) and listed in `/sitemap.xml`.
+  2. Everything else has no prefix: `user.locale` (signed in, migration 0006) → cookie
+     `pc_locale` → `Accept-Language` (q-values, region ignored) → English.
+  The language switch (landing header/footer, legal pages) links to the other URL and sets the
+  cookie; `/account` saves `user.locale` and the cookie. New accounts get the request locale.
+- **Ambient locale:** messages and formatters read `currentLocale()`: on the server the request's
+  `locals.locale`, in the browser the page data's `locale` (root layout; marketing pages and the
+  cheer page override it). `withLocale(locale, fn)` (synchronous) renders for someone else.
+- **Someone else's language:** emails use the recipient's `user.locale` (magic link: the stored
+  one for an existing account, else the request's); weather and review-nudge emails the
+  athlete's. The public cheer page and its .ics use the athlete's locale, not the viewer's.
+- **Formatting:** `src/lib/format.ts` uses Intl per locale (`1.082`, `90,2 km`,
+  `14. Juni 2027`); clock times and paces are the same everywhere. Prices: `€19` / `19 €`.
+- **Engine (1.3.1):** the engine stays English-only and deterministic. Outputs keep their
+  English strings and gain stable keys + params next to them (`labelKey`, `cueParts`,
+  `whatKey`, `noteKey`, cheer `labelKey`/`noteKey`, review/calibration keys, `EngineError.key`).
+  `src/lib/i18n/engine-text.ts` translates them at the UI edge; a missing or unknown key falls
+  back to the stored English text, and old English section labels ("Climb 2") are recognised,
+  so plans stored before 1.3.1 still render. Numbers are identical to 1.3.0.
+- **Exports:** sticker sheet, plan PDF and lock screen are built in the reader's locale; the
+  self-hosted Latin subsets of Inter and Archivo cover äöüß„“€°≤.
+- **Checks:** `npm run i18n:check` (part of `npm run check` and the unit tests): every key in
+  both locales, same placeholders, nothing empty, no unused or unknown keys.
+- **Not translated:** user and GPX data (race names, aid-station labels), the dev test checkout.
+
 ## Open questions and risks
 
 Open questions:
@@ -383,7 +420,7 @@ Open questions:
 - Does the free prediction show leg splits or only the finish time? (Paywall shows only finish.)
 - Sprint/Olympic in MVP, or 70.3 and full only?
 - Printed vinyl: partner, price, countries?
-- German as well as English at launch?
+- ~~German as well as English at launch?~~ Decided: English + German (see Languages).
 
 | Risk | Effect | Mitigation |
 | --- | --- | --- |

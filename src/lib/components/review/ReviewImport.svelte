@@ -4,12 +4,14 @@
 	import { formatLeg } from '#lib/review/format.ts';
 	import { parseDuration } from '#lib/format.ts';
 	import {
+		activitySport,
+		activityStartMs,
 		FitSummaryError,
 		mergeActivities,
 		summarizeActivity,
 		type PlanShape
 	} from '#lib/review/fit-summary.ts';
-	import { MAX_FIT_DECODE_BYTES, MAX_FIT_UPLOAD_BYTES } from '#lib/review/limits.ts';
+	import { MAX_FIT_DECODE_BYTES, MAX_FIT_FILES, MAX_FIT_UPLOAD_BYTES } from '#lib/review/limits.ts';
 
 	let {
 		raceId,
@@ -71,7 +73,8 @@
 			const buffers = await Promise.all(
 				files.map(async (f) => new Uint8Array(await f.arrayBuffer()))
 			);
-			const activity = mergeActivities(buffers.map((b) => decodeFit(b)));
+			const decoded = buffers.map((b) => decodeFit(b));
+			const activity = mergeActivities(decoded);
 			const { actual } = summarizeActivity(activity, shape);
 			const fileName = files
 				.map((f) => f.name)
@@ -81,21 +84,35 @@
 			await send({ ...actual, fileName });
 			let note = '';
 			if (keepFile) {
-				if (files.length > 1) note = 'Keeping the original works for a single file only.';
-				else if (buffers[0].byteLength > MAX_FIT_UPLOAD_BYTES)
-					note = 'The file is larger than 10 MB, so it was not kept.';
-				else {
-					status = 'Keeping the original file…';
-					const res = await fetch(`/api/races/${raceId}/review/file`, {
+				// Up to 3 originals (swim, bike, run), in race order; each at most 10 MB.
+				const order = files
+					.map((f, i) => ({ f, bytes: buffers[i], a: decoded[i] }))
+					.sort((x, y) => activityStartMs(x.a) - activityStartMs(y.a));
+				const kept = order.slice(0, MAX_FIT_FILES);
+				const problems: string[] = [];
+				if (order.length > MAX_FIT_FILES)
+					problems.push(`Only the first ${MAX_FIT_FILES} files were kept.`);
+				status = kept.length > 1 ? 'Keeping the original files…' : 'Keeping the original file…';
+				let slot = 0;
+				for (const k of kept) {
+					if (k.bytes.byteLength > MAX_FIT_UPLOAD_BYTES) {
+						problems.push(`${k.f.name} is larger than 10 MB, so it was not kept.`);
+						continue;
+					}
+					slot++;
+					const sport = activitySport(k.a);
+					const res = await fetch(`/api/races/${raceId}/review/file?slot=${slot}`, {
 						method: 'PUT',
 						headers: {
 							'content-type': 'application/octet-stream',
-							'x-file-name': encodeURIComponent(files[0].name)
+							'x-file-name': encodeURIComponent(k.f.name),
+							...(sport ? { 'x-file-sport': sport } : {})
 						},
-						body: buffers[0]
+						body: k.bytes
 					});
-					if (!res.ok) note = 'Your review is saved, but the original file could not be kept.';
+					if (!res.ok) problems.push(`${k.f.name} could not be kept.`);
 				}
+				note = problems.length ? `Your review is saved. ${problems.join(' ')}` : '';
 			}
 			await invalidateAll();
 			status = note;
@@ -211,7 +228,8 @@
 			<span class="font-semibold">Keep the original file in my account</span>
 			<span class="block text-xs text-muted">
 				Off by default: the file is read on this device and only your splits and averages are sent.
-				Kept files (max 10 MB) are in your data export and deleted with your account.
+				Up to 3 files (one per leg, max 10 MB each) are kept, in your data export and deleted with
+				the review, the race or your account.
 			</span>
 		</span>
 	</label>

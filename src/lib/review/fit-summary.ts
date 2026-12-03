@@ -77,6 +77,24 @@ function kindOf(sport: string): LegKind | 'transition' | null {
 	return null;
 }
 
+/**
+ * Sport of one decoded file, for the label of a kept original: 'multi' when it holds more than one
+ * of swim/bike/run (a triathlon file), null when none is found.
+ */
+export function activitySport(a: FitActivity): LegKind | 'multi' | null {
+	const parts = a.sessions.length ? a.sessions : a.laps;
+	const kinds = new Set(
+		parts.map((p) => kindOf(p.sport)).filter((k): k is LegKind => k !== null && k !== 'transition')
+	);
+	if (kinds.size > 1) return 'multi';
+	return kinds.size === 1 ? [...kinds][0] : null;
+}
+
+/** Start time of a decoded file (ms), to order several files as raced. */
+export function activityStartMs(a: FitActivity): number {
+	return a.sessions[0]?.startMs ?? a.laps[0]?.startMs ?? a.records[0]?.tMs ?? 0;
+}
+
 /** Combine several decoded files (separate swim/bike/run) into one activity, sorted by time. */
 export function mergeActivities(list: FitActivity[]): FitActivity {
 	const by = <T extends { startMs: number }>(a: T, b: T) => a.startMs - b.startMs;

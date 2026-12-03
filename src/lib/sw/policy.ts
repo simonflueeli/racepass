@@ -9,7 +9,10 @@
  */
 
 export type Strategy =
-	/** Build/static file of this version: cache first (it never changes for a version). */
+	/**
+	 * Build/static file of this version: cache first (it never changes for a version). Files left
+	 * out of the install precache (the lazy .FIT decoder) are stored here on first use.
+	 */
 	| 'precache'
 	/** Hashed build file of another version (a cached page may still reference it): any cache, then network. */
 	| 'immutable'
@@ -39,6 +42,25 @@ export function isPrecachedAsset(path: string): boolean {
 	return (
 		/^fonts\/[^/]+\.ttf$/.test(p) || /^icons\/[^/]+\.png$/.test(p) || p === 'manifest.webmanifest'
 	);
+}
+
+/**
+ * What this version caches: `install` is fetched when the worker installs (the whole build,
+ * including the lazy export chunks with pdf-lib, plus `isPrecachedAsset` static files), `known` is
+ * every file of this version served cache-first. Lazy-only chunks (the .FIT decoder, needed only
+ * after a race and only online) are in `known` but not in `install`: cached on first use.
+ */
+export function precachePlan(
+	immutable: string[],
+	assets: string[],
+	lazyOnly: string[] = []
+): { install: string[]; known: Set<string> } {
+	const norm = (p: string) => `/${p.replace(/^\//, '')}`;
+	const lazy = new Set(lazyOnly.map(norm));
+	const build = immutable.map(norm);
+	const statics = assets.map(norm).filter(isPrecachedAsset);
+	const install = [...build.filter((p) => !lazy.has(p)), ...statics];
+	return { install, known: new Set([...build, ...statics]) };
 }
 
 export function strategyFor(req: RequestInfo, origin: string, precached: Set<string>): Strategy {

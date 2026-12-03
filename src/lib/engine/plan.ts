@@ -1,6 +1,7 @@
 import { bikeCategory, simulateBike, type BikeSim } from './bike';
 import { buildCheer } from './cheer';
 import { config } from './config';
+import { runHoldBackOf } from './factors';
 import { buildFuel } from './fuel';
 import { runCategory, simulateRun, type RunSim } from './run';
 import { swimSplit } from './swim';
@@ -83,7 +84,8 @@ function computeCore(
 		runCategory(setup.distanceType, setup.runM),
 		athlete.runThresholdSPerKm,
 		cond,
-		runCourse
+		runCourse,
+		runHoldBackOf(athlete)
 	);
 	const sim = (f: number) => simulateBike(course, athlete, cond, bikeCat, f, mid);
 	const totalWith = (b: BikeSim) => swim.swimS + t1S + Math.round(b.totalS) + t2S + run.runS;

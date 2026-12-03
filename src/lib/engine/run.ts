@@ -56,17 +56,32 @@ function courseGrade(course: Course, f0: number, f1: number): number {
 	return d1 > d0 ? (eleAt(d1) - eleAt(d0)) / (d1 - d0) : 0;
 }
 
+/**
+ * `holdBack` (0 to `config.calibration.holdBackMax`, from a fade in a review) makes the first block
+ * slower by that fraction and longer by `holdBackLengthPerUnit` × holdBack of its length. 0 keeps
+ * the default blocks.
+ */
 export function simulateRun(
 	runM: number,
 	cat: DistanceCategory,
 	thresholdSPerKm: number,
 	cond: Conditions,
-	runCourse?: Course
+	runCourse?: Course,
+	holdBack = 0
 ): RunSim {
 	const heat = 1 + Math.max(0, (cond.runTempC ?? cond.tempC) - R.heatThresholdC) * R.heatPerDegC;
 	const base = thresholdSPerKm * R.paceFactor[cat] * heat;
 	const round = (m: number) => Math.round(m / R.blockRoundM) * R.blockRoundM;
-	const bounds = [0, ...R.blockFractions.map((f) => Math.min(runM, round(f * runM))), runM];
+	const fractions = [
+		Math.min(R.blockFractions[0] * (1 + R.holdBackLengthPerUnit * holdBack), R.blockFractions[1]),
+		R.blockFractions[1]
+	];
+	const bounds = [0, ...fractions.map((f) => Math.min(runM, round(f * runM))), runM];
+	const paceFactors = [
+		R.blockPaceFactors[0] + holdBack,
+		R.blockPaceFactors[1],
+		R.blockPaceFactors[2]
+	];
 	const labels: RunBlock['label'][] = ['hold back', 'lock in', 'empty it'];
 
 	const atM: number[] = [0];
@@ -76,7 +91,7 @@ export function simulateRun(
 	for (let b = 0; b < 3; b++) {
 		const start = bounds[b];
 		const end = bounds[b + 1];
-		const pace = base * R.blockPaceFactors[b];
+		const pace = base * paceFactors[b];
 		const t0 = t;
 		let d = start;
 		while (d < end - 1e-9) {

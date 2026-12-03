@@ -34,4 +34,47 @@ describe('review formatting', () => {
 		expect(nextPlanLine([bike])).toBe("Next time we'll start from bike aero drag ×1.05.");
 		expect(nextPlanLine([])).toMatch(/no change needed/);
 	});
+
+	it('fuel, run hold back and FTP estimate suggestions', () => {
+		const base = { implied: 0, reason: '' };
+		const carbs = {
+			...base,
+			key: 'carbs' as const,
+			field: 'carbsFactor' as const,
+			from: 1,
+			to: 0.9
+		};
+		expect(suggestionText(carbs)).toEqual({
+			label: 'Carbs per hour',
+			from: 'default',
+			to: '−10% (vs. default)'
+		});
+		const back = { ...carbs, from: 0.9, to: 1 };
+		expect(suggestionText(back).to).toBe('default');
+		const fluid = {
+			...base,
+			key: 'fluid' as const,
+			field: 'fluidFactor' as const,
+			from: 1,
+			to: 1.1
+		};
+		expect(suggestionText(fluid).to).toBe('+10% (vs. default)');
+		const run = {
+			...base,
+			key: 'runSplit' as const,
+			field: 'runHoldBack' as const,
+			from: 0,
+			to: 0.01
+		};
+		expect(suggestionText(run)).toEqual({
+			label: 'Run hold back',
+			from: 'default',
+			to: '+1.0% (easier, longer first block)'
+		});
+		const ftp = { ...base, key: 'ftp' as const, field: 'ftpW' as const, from: null, to: 255 };
+		expect(suggestionText(ftp)).toEqual({ label: 'FTP (estimate)', from: 'none', to: '255 W' });
+		expect(nextPlanLine([carbs, run, ftp])).toBe(
+			"Next time we'll start from carbs per hour −10%, run hold back +1.0%, FTP (estimate) 255 W."
+		);
+	});
 });

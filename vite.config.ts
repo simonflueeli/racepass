@@ -2,9 +2,44 @@ import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
+import type { Plugin } from 'vite';
+
+/**
+ * Hashed client chunks that hold only the lazily loaded .FIT decoder (`@garmin/fitsdk` +
+ * `src/lib/review/fit-decode.ts`, ~64 KB gzip). The client build records their paths; the service
+ * worker build reads them from `virtual:pacecard-lazy-chunks` so the worker leaves them out of the
+ * install precache and caches them on first use instead (`#lib/sw/policy.ts`, `precachePlan`).
+ */
+function lazyChunks(): Plugin {
+	const VIRTUAL = 'virtual:pacecard-lazy-chunks';
+	const lazy: string[] = [];
+	const isFitModule = (id: string) => {
+		const p = id.replace(/\\/g, '/');
+		return (
+			p.includes('/node_modules/@garmin/fitsdk/') || p.endsWith('/src/lib/review/fit-decode.ts')
+		);
+	};
+	return {
+		name: 'pacecard-lazy-chunks',
+		resolveId(id) {
+			return id === VIRTUAL ? `\0${VIRTUAL}` : undefined;
+		},
+		load(id) {
+			return id === `\0${VIRTUAL}` ? `export default ${JSON.stringify(lazy)};` : undefined;
+		},
+		generateBundle(_, bundle) {
+			if (this.environment?.name !== 'client') return;
+			for (const out of Object.values(bundle)) {
+				if (out.type !== 'chunk' || !out.moduleIds.length) continue;
+				if (out.moduleIds.every(isFitModule)) lazy.push(`/${out.fileName}`);
+			}
+		}
+	};
+}
 
 export default defineConfig({
 	plugins: [
+		lazyChunks(),
 		tailwindcss(),
 		sveltekit({
 			compilerOptions: {

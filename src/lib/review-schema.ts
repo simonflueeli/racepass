@@ -86,9 +86,9 @@ export const patchReviewSchema = z.object({ fuel: fuelReportSchema }).strict();
 export const applyCalibrationSchema = z
 	.object({
 		keys: z
-			.array(z.enum(['swim', 'bike', 'run']))
+			.array(z.enum(['swim', 'bike', 'run', 'carbs', 'fluid', 'runSplit', 'ftp']))
 			.min(1)
-			.max(3)
+			.max(7)
 	})
 	.strict();
 

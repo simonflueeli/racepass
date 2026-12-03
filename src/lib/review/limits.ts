@@ -6,3 +6,5 @@ export const MAX_REVIEW_BODY_BYTES = 64 * 1024;
 export const MAX_FIT_UPLOAD_BYTES = 10 * 1024 * 1024;
 /** bytes. Larger files are not decoded in the browser. */
 export const MAX_FIT_DECODE_BYTES = 50 * 1024 * 1024;
+/** count. Opt-in originals kept per race (one triathlon file, or separate swim/bike/run files). */
+export const MAX_FIT_FILES = 3;

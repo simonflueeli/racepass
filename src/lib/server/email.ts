@@ -10,7 +10,7 @@ export interface OutboxItem {
 	/** The magic link, or the main link of other emails (e.g. the race page). */
 	url: string;
 	at: number;
-	kind: 'magic-link' | 'weather';
+	kind: 'magic-link' | 'weather' | 'review';
 	subject: string;
 	text: string;
 }

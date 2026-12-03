@@ -155,6 +155,12 @@ export const config = {
 		blockFractions: [5 / 21.1, 16 / 21.1],
 		/** pace multiplier per block: hold back +2%, lock in 0, empty it −3%. */
 		blockPaceFactors: [1.02, 1.0, 0.97],
+		/**
+		 * × `AthleteInputs.runHoldBack`. A calibrated extra hold back (after a fade) also makes the
+		 * first block longer: its end moves by this × runHoldBack of its length (0.03 → 30% longer,
+		 * 70.3: km 5 → km 6.5). The pace of the first block grows by runHoldBack itself.
+		 */
+		holdBackLengthPerUnit: 10,
 		/** m. Block boundaries are rounded to this. */
 		blockRoundM: 100,
 		/** °C. No heat penalty at or below this temperature. */
@@ -324,6 +330,49 @@ export const config = {
 		cdaMin: 0.75,
 		cdaMax: 1.35,
 		cdaMinChange: 0.01,
+		/**
+		 * Fuel self-report → `AthleteInputs.carbsFactor` (multiplier on the carb rate). Stomach trouble
+		 * after taking in most of the plan lowers it (bad −10%, mild −5%); a clean race with everything
+		 * taken in moves a lowered factor back up. Never above the default from a self-report.
+		 */
+		carbsStepBad: 0.1,
+		carbsStepMild: 0.05,
+		carbsStepUp: 0.05,
+		carbsFactorMin: 0.75,
+		carbsFactorMax: 1,
+		/**
+		 * "Drank more than planned" in the heat → `AthleteInputs.fluidFactor` (multiplier on the share
+		 * of sweat replaced). Drinking still never exceeds the entered sweat rate or 800 ml/h.
+		 */
+		fluidStep: 0.1,
+		fluidFactorMin: 0.8,
+		fluidFactorMax: 1.25,
+		/** °C. Hottest leg at or above this counts as a hot race for the fluid step. */
+		fluidHotC: 25,
+		/**
+		 * Run fade → `AthleteInputs.runHoldBack` (extra fraction on the hold-back pace, longer first
+		 * block). Strong fade, over-paced climbs or a too-fast start: +0.01; a milder fade: +0.005; an
+		 * even or negative-split run relaxes a calibrated hold back by 0.005.
+		 */
+		holdBackStep: 0.01,
+		holdBackMildStep: 0.005,
+		holdBackRelaxStep: 0.005,
+		holdBackMax: 0.03,
+		/** fraction. Mean pace after the fade this much slower than planned is a strong fade. */
+		fadeStrongFraction: 0.06,
+		/** fraction. Hold-back block run this much faster than planned counts as a too-fast start. */
+		fastStartFraction: 0.02,
+		/**
+		 * FTP estimate for athletes without an FTP whose race file has power: NP / assumed IF. The IF
+		 * is the upper end of typical race intensity by distance, so the estimate errs low (safer
+		 * targets). Rounded to 5 W and kept within the bounds; needs this much bike time with power.
+		 */
+		ftpAssumedIf: { sprint: 0.95, olympic: 0.9, '70.3': 0.8, full: 0.72 } as Record<
+			DistanceCategory,
+			number
+		>,
+		ftpEstimateBounds: [100, 450] as [number, number],
+		ftpMinBikeS: 20 * 60,
 		/** fraction of bike time. Power data needed on at least this share to calibrate aero. */
 		bikeMinPowerCoverage: 0.8,
 		/** Bisection range and steps when solving the implied CdA factor. */

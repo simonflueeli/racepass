@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearOutbox, getOutbox, sendEmail } from './email';
-import { unsubscribeToken, unsubscribeUrl, verifyUnsubscribeToken } from './unsubscribe';
+import {
+	emailKindOf,
+	unsubscribeToken,
+	unsubscribeUrl,
+	verifyUnsubscribeToken
+} from './unsubscribe';
 
 describe('unsubscribe links', () => {
 	it('verify only for the right user and secret', async () => {
@@ -17,6 +22,22 @@ describe('unsubscribe links', () => {
 		const url = new URL(await unsubscribeUrl('https://pacecard.app', 's1', 'user-a'));
 		expect(url.pathname).toBe('/unsubscribe');
 		expect(url.searchParams.get('u')).toBe('user-a');
+		// Weather links keep the format of links already sent (no kind parameter).
+		expect(url.searchParams.has('k')).toBe(false);
+	});
+
+	it('kinds: each token turns off only its own kind of email', async () => {
+		const review = new URL(await unsubscribeUrl('https://pacecard.app', 's1', 'user-a', 'review'));
+		expect(review.searchParams.get('k')).toBe('review');
+		const t = review.searchParams.get('t')!;
+		expect(await verifyUnsubscribeToken('s1', 'user-a', t, 'review')).toBe(true);
+		expect(await verifyUnsubscribeToken('s1', 'user-a', t, 'weather')).toBe(false);
+		expect(
+			await verifyUnsubscribeToken('s1', 'user-a', await unsubscribeToken('s1', 'user-a'))
+		).toBe(true);
+		expect(emailKindOf(null)).toBe('weather');
+		expect(emailKindOf('review')).toBe('review');
+		expect(emailKindOf('stripe')).toBeNull();
 	});
 });
 

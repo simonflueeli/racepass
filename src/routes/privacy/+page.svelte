@@ -61,9 +61,11 @@
 		<li>
 			<b>.FIT files.</b> For the post-race review, .FIT files from your watch are read in your browser.
 			We store only the derived summary (leg times, power, pace and heart-rate averages per leg and course
-			section) and your optional fuel answers. The original file is uploaded only if you tick "Keep the
-			original file in my account"; it is then part of your data export and deleted with the review, the
-			race or your account.
+			section) and your optional fuel answers. The original files (up to 3 per race) are uploaded only
+			if you tick "Keep the original file in my account"; they are then part of your data export and deleted
+			with the review, the race or your account. With a Race Pass we email you once the day after race
+			day to ask for your race file, unless you turn this off in your account or with the link in that
+			email.
 		</li>
 		<li>
 			<b>Offline copy.</b> To work at the race, the app stores its own files and your viewed plans in

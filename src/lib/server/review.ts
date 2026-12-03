@@ -2,17 +2,26 @@
  * Post-race review + calibration (M7). Paid feature: creating or changing a review checks the
  * owner (404), `hasRaceAccess` (403) and that race day has come (409). Reading, downloading and
  * deleting what was already stored is the owner's own data and needs only the owner check, so it
- * keeps working after the access ended (refund, dispute, expired pass). Only the derived summary is stored; the
- * original .FIT file only when the user opted in (R2, `fitKey`).
+ * keeps working after the access ended (refund, dispute, expired pass). Only the derived summary is
+ * stored; the original .FIT files (up to 3: separate swim/bike/run) only when the user opted in
+ * (R2 `fitKey`, listed in `review_file`).
  */
 import { error } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import type { D1Db, Db } from './db/index';
 import * as t from './db/schema';
 import { hasRaceAccess } from './entitlements';
 import { getOwnedRace } from './guards';
 import { getFullPlan, type FullPlanData, type LockedPlanData } from './plans';
-import { fitKey, latestPlan, profileKey, readCourse, type PlanInputs } from './races';
+import {
+	fitKey,
+	fitKeys,
+	latestPlan,
+	MAX_FIT_FILES,
+	profileKey,
+	readCourse,
+	type PlanInputs
+} from './races';
 import { calibrate, reviewRace } from '#lib/engine/index.ts';
 import type {
 	ActualRace,
@@ -26,10 +35,67 @@ import type {
 import type { ReviewInput } from '#lib/review-schema.ts';
 import { todayIn } from '#lib/zone-date.ts';
 
-export { fitKey };
+export { fitKey, MAX_FIT_FILES };
 
 type RaceRow = typeof t.race.$inferSelect;
 type ResultRow = typeof t.raceResult.$inferSelect;
+type ProfileRow = typeof t.athleteProfile.$inferSelect;
+
+/** One kept original file, as shown on the review page. */
+export interface KeptFile {
+	slot: number;
+	fileName: string | null;
+	sport: 'swim' | 'bike' | 'run' | 'multi' | null;
+	bytes: number;
+}
+
+export type FileSport = KeptFile['sport'];
+
+/** Kept original files of a review, by slot. */
+export async function listFitFiles(db: Db, raceId: string): Promise<KeptFile[]> {
+	return db
+		.select({
+			slot: t.reviewFile.slot,
+			fileName: t.reviewFile.fileName,
+			sport: t.reviewFile.sport,
+			bytes: t.reviewFile.bytes
+		})
+		.from(t.reviewFile)
+		.where(eq(t.reviewFile.raceId, raceId))
+		.orderBy(asc(t.reviewFile.slot))
+		.all();
+}
+
+export async function getFitFile(db: Db, raceId: string, slot: number) {
+	return db
+		.select()
+		.from(t.reviewFile)
+		.where(and(eq(t.reviewFile.raceId, raceId), eq(t.reviewFile.slot, slot)))
+		.get();
+}
+
+/** Removes every kept file of a race (rows and R2 objects). */
+async function dropFitFiles(db: Db, files: R2Bucket, userId: string, raceId: string) {
+	await db.delete(t.reviewFile).where(eq(t.reviewFile.raceId, raceId));
+	await files.delete(fitKeys(userId, raceId));
+}
+
+/** Athlete inputs stored in the profile (calibrated extras only when set). */
+export function athleteFromProfile(p: ProfileRow): AthleteInputs {
+	return {
+		swimPaceSPer100m: p.swimPaceSPer100m,
+		ftpW: p.ftpW,
+		position: p.position,
+		runThresholdSPerKm: p.runThresholdSPerKm,
+		weightKg: p.weightKg,
+		sweatLPerH: p.sweatLPerH,
+		salty: p.salty,
+		...(p.cdaFactor !== null ? { cdaFactor: p.cdaFactor } : {}),
+		...(p.carbsFactor !== null ? { carbsFactor: p.carbsFactor } : {}),
+		...(p.fluidFactor !== null ? { fluidFactor: p.fluidFactor } : {}),
+		...(p.runHoldBack !== null ? { runHoldBack: p.runHoldBack } : {})
+	};
+}
 
 /** Review opens on race day (race timezone). Races without a date stay closed. */
 export function reviewOpen(r: Pick<RaceRow, 'date' | 'timezone'>, now: Date = new Date()): boolean {
@@ -71,7 +137,7 @@ export function actualFromRow(row: ResultRow): ActualRace {
 
 /**
  * Store (or replace) the review. Sections and blocks that do not exist in the plan are dropped.
- * A replaced review loses the old opt-in file (it belonged to the previous upload).
+ * A replaced review loses the old opt-in files (they belonged to the previous upload).
  */
 export async function saveReview(
 	db: Db,
@@ -100,8 +166,6 @@ export async function saveReview(
 		runKmJson: JSON.stringify(run),
 		fuelJson: input.fuel ? JSON.stringify(input.fuel) : (old?.fuelJson ?? null),
 		fileName: input.fileName,
-		r2FitKey: null,
-		fitBytes: null,
 		planVersion: plan.version,
 		importedAt: now,
 		updatedAt: now
@@ -110,7 +174,7 @@ export async function saveReview(
 		.insert(t.raceResult)
 		.values({ id: crypto.randomUUID(), raceId: race.id, ...values })
 		.onConflictDoUpdate({ target: t.raceResult.raceId, set: values });
-	if (old?.r2FitKey) await files.delete(old.r2FitKey);
+	if (old) await dropFitFiles(db, files, race.userId, race.id);
 }
 
 export async function saveFuelReport(db: Db, raceId: string, fuel: FuelReport): Promise<void> {
@@ -122,47 +186,59 @@ export async function saveFuelReport(db: Db, raceId: string, fuel: FuelReport): 
 		.where(eq(t.raceResult.raceId, raceId));
 }
 
-export async function deleteReview(db: Db, files: R2Bucket, raceId: string): Promise<void> {
+export async function deleteReview(
+	db: Db,
+	files: R2Bucket,
+	userId: string,
+	raceId: string
+): Promise<void> {
 	const row = await getResult(db, raceId);
 	if (!row) return;
 	await db.delete(t.raceResult).where(eq(t.raceResult.raceId, raceId));
-	if (row.r2FitKey) await files.delete(row.r2FitKey);
+	await dropFitFiles(db, files, userId, raceId);
 }
 
+/** Store (or replace) the kept file in `slot` (1–3). 400 bad slot, 409 without a review. */
 export async function storeFitFile(
 	db: Db,
 	files: R2Bucket,
 	userId: string,
 	raceId: string,
+	slot: number,
 	bytes: Uint8Array,
-	fileName: string | null
+	fileName: string | null,
+	sport: FileSport
 ): Promise<void> {
+	if (!Number.isInteger(slot) || slot < 1 || slot > MAX_FIT_FILES) error(400, 'Invalid file slot');
 	const row = await getResult(db, raceId);
 	if (!row) error(409, 'Add your race first');
-	const key = fitKey(userId, raceId);
+	const key = fitKey(userId, raceId, slot);
 	await files.put(key, bytes, {
 		httpMetadata: { contentType: 'application/vnd.ant.fit' },
 		customMetadata: fileName ? { fileName: encodeURIComponent(fileName) } : undefined
 	});
+	const values = { r2Key: key, fileName, sport, bytes: bytes.byteLength, createdAt: Date.now() };
 	await db
-		.update(t.raceResult)
-		.set({
-			r2FitKey: key,
-			fitBytes: bytes.byteLength,
-			...(fileName ? { fileName } : {}),
-			updatedAt: Date.now()
-		})
-		.where(eq(t.raceResult.raceId, raceId));
+		.insert(t.reviewFile)
+		.values({ raceId, slot, ...values })
+		.onConflictDoUpdate({ target: [t.reviewFile.raceId, t.reviewFile.slot], set: values });
 }
 
-export async function removeFitFile(db: Db, files: R2Bucket, raceId: string): Promise<void> {
-	const row = await getResult(db, raceId);
-	if (!row?.r2FitKey) return;
-	await files.delete(row.r2FitKey);
+/** Remove one kept file, or all of them when `slot` is null. The review stays. */
+export async function removeFitFile(
+	db: Db,
+	files: R2Bucket,
+	userId: string,
+	raceId: string,
+	slot: number | null = null
+): Promise<void> {
+	if (slot === null) return dropFitFiles(db, files, userId, raceId);
+	const f = await getFitFile(db, raceId, slot);
+	if (!f) return;
+	await files.delete(f.r2Key);
 	await db
-		.update(t.raceResult)
-		.set({ r2FitKey: null, fitBytes: null, updatedAt: Date.now() })
-		.where(eq(t.raceResult.raceId, raceId));
+		.delete(t.reviewFile)
+		.where(and(eq(t.reviewFile.raceId, raceId), eq(t.reviewFile.slot, slot)));
 }
 
 /** Inputs of the plan the review compares with, plus the bike course for calibration. */
@@ -187,7 +263,8 @@ export interface ReviewView {
 	source: 'fit' | 'manual';
 	fileName: string | null;
 	hasFile: boolean;
-	fitBytes: number | null;
+	/** Kept original files (opt-in), by slot. */
+	files: KeptFile[];
 	importedAt: number;
 	review: RaceReview;
 	calibration: Calibration;
@@ -201,6 +278,7 @@ export interface SavedReview {
 	source: 'fit' | 'manual';
 	fileName: string | null;
 	hasFile: boolean;
+	files: KeptFile[];
 	importedAt: number;
 }
 
@@ -226,11 +304,13 @@ export async function loadReviewPage(
 	const open = reviewOpen(race, now);
 	if (data.locked) {
 		const row = await getResult(db, race.id);
+		const kept = row ? await listFitFiles(db, race.id) : [];
 		const saved: SavedReview | null = row
 			? {
 					source: row.source,
 					fileName: row.fileName,
-					hasFile: Boolean(row.r2FitKey),
+					hasFile: kept.length > 0,
+					files: kept,
 					importedAt: row.importedAt
 				}
 			: null;
@@ -250,12 +330,13 @@ export async function loadReviewPage(
 			data.plan,
 			actual
 		);
+		const kept = await listFitFiles(db, race.id);
 		result = {
 			actual,
 			source: row.source,
 			fileName: row.fileName,
-			hasFile: Boolean(row.r2FitKey),
-			fitBytes: row.fitBytes,
+			hasFile: kept.length > 0,
+			files: kept,
 			importedAt: row.importedAt,
 			review: reviewRace(data.plan, actual),
 			calibration,
@@ -291,26 +372,17 @@ export async function applyCalibration(
 	if (full.locked) error(403, 'Race Pass required');
 	const actual = actualFromRow(row);
 	const { calibration, inputs } = await calibrationFor(db, files, userId, race, full.plan, actual);
-	const chosen = calibration.suggestions.filter((s) => keys.includes(s.key));
-	if (!chosen.length) error(409, 'Nothing to apply');
-
 	const current = await db
 		.select()
 		.from(t.athleteProfile)
 		.where(eq(t.athleteProfile.userId, userId))
 		.get();
-	const base: AthleteInputs = current
-		? {
-				swimPaceSPer100m: current.swimPaceSPer100m,
-				ftpW: current.ftpW,
-				position: current.position,
-				runThresholdSPerKm: current.runThresholdSPerKm,
-				weightKg: current.weightKg,
-				sweatLPerH: current.sweatLPerH,
-				salty: current.salty,
-				...(current.cdaFactor !== null ? { cdaFactor: current.cdaFactor } : {})
-			}
-		: { ...inputs.athlete };
+	const base: AthleteInputs = current ? athleteFromProfile(current) : { ...inputs.athlete };
+	// An FTP estimate never replaces an FTP the athlete entered since that race.
+	const chosen = calibration.suggestions.filter(
+		(s) => keys.includes(s.key) && !(s.field === 'ftpW' && base.ftpW !== null)
+	);
+	if (!chosen.length) error(409, 'Nothing to apply');
 	const next: AthleteInputs = { ...base };
 	for (const s of chosen) next[s.field] = s.to;
 
@@ -325,12 +397,15 @@ export async function applyCalibration(
 		sweatLPerH: next.sweatLPerH,
 		salty: next.salty,
 		cdaFactor: next.cdaFactor ?? null,
+		carbsFactor: next.carbsFactor ?? null,
+		fluidFactor: next.fluidFactor ?? null,
+		runHoldBack: next.runHoldBack ?? null,
 		updatedAt: now
 	};
 	const first = row.calibrationAppliedAt === null;
 	const ratio = (k: CalibrationKey) => {
 		const s = chosen.find((x) => x.key === k);
-		return s ? s.to / s.from : 1;
+		return s?.from ? s.to / s.from : 1;
 	};
 	const prev = await db.select().from(t.calibration).where(eq(t.calibration.userId, userId)).get();
 	const racesCount = (prev?.racesCount ?? 0) + (first ? 1 : 0);
@@ -367,15 +442,5 @@ export async function getProfile(db: Db, userId: string) {
 		.where(eq(t.athleteProfile.userId, userId))
 		.get();
 	if (!p) return null;
-	const inputs: AthleteInputs = {
-		swimPaceSPer100m: p.swimPaceSPer100m,
-		ftpW: p.ftpW,
-		position: p.position,
-		runThresholdSPerKm: p.runThresholdSPerKm,
-		weightKg: p.weightKg,
-		sweatLPerH: p.sweatLPerH,
-		salty: p.salty,
-		...(p.cdaFactor !== null ? { cdaFactor: p.cdaFactor } : {})
-	};
-	return { inputs, updatedAt: p.updatedAt };
+	return { inputs: athleteFromProfile(p), updatedAt: p.updatedAt };
 }

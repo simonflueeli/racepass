@@ -5,6 +5,8 @@ import { buildPlan, calibrate, reviewRace } from '#lib/engine/index.ts';
 import { mockupAthlete, mockupCourse, mockupSetup } from '#lib/engine/__fixtures__/helpers.ts';
 import { decodeFit } from './fit-decode.ts';
 import {
+	activitySport,
+	activityStartMs,
 	FitSummaryError,
 	findLegs,
 	legStreams,
@@ -64,6 +66,15 @@ describe('findLegs', () => {
 		const legs = findLegs(merged);
 		expect(legs.t1S).toBe(281);
 		expect(legs.t2S).toBe(164);
+	});
+
+	it('sport and start of each file (labels of kept originals)', () => {
+		expect(activitySport(decodeFit(fixture('multisport-70.3.fit')))).toBe('multi');
+		const files = ['run.fit', 'swim.fit', 'bike.fit'].map((f) => decodeFit(fixture(f)));
+		expect(files.map(activitySport)).toEqual(['run', 'swim', 'bike']);
+		const ordered = [...files].sort((a, b) => activityStartMs(a) - activityStartMs(b));
+		expect(ordered.map(activitySport)).toEqual(['swim', 'bike', 'run']);
+		expect(activitySport({ sessions: [], laps: [], records: [] })).toBeNull();
 	});
 
 	it('falls back to laps when there are no sessions', () => {

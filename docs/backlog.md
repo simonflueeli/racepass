@@ -4,7 +4,7 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
 
 ## Before launch (must)
 
-- D1 migrations (0000–0003) are applied by the CI deploy job (`wrangler d1 migrations apply --remote`); for a manual first deploy run it once by hand.
+- D1 migrations (0000–0004) are applied by the CI deploy job (`wrangler d1 migrations apply --remote`); for a manual first deploy run it once by hand.
 - Weather (M6): set `BETTER_AUTH_URL`
   (MET User-Agent host and email links) or `WEATHER_USER_AGENT`; check Workers Logs for
   `weather_cron` after the first 6-hourly run. Mention MET Norway (CC BY 4.0) and weather emails
@@ -25,18 +25,20 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
   jurisdiction.
 
 - Review (M7): mention the review in the
-  privacy policy (derived summary stored; original .FIT only on opt-in, in the export, deleted with
-  the account). Validate `fit-summary.ts` and the calibration steps (`config.calibration`) on real
-  Garmin / Wahoo / Coros multisport files; only synthetic fixtures are tested so far.
+  privacy policy (derived summary stored; up to 3 original .FIT files only on opt-in, in the
+  export, deleted with the account; the "How did it go?" email the day after race day, with its own
+  unsubscribe). Validate `fit-summary.ts` and the calibration steps (`config.calibration`) on real
+  Garmin / Wahoo / Coros multisport files; only synthetic fixtures are tested so far. Review the
+  learning steps of engine 1.3.0 (carbs −10/−5%, fluid +10% at ≥ 25 °C, run hold back +0.01 /
+  +0.005, FTP estimate IFs 0.95/0.90/0.80/0.72) with a coach. Check Workers Logs for
+  `review_nudge_summary` after the first race weekend.
 
 - Workers Paid plan: the weather job's subrequest budget (900) assumes it; on the free plan lower `DEFAULT_SUBREQUEST_BUDGET` in `src/lib/server/weather/job.ts`.
 - Set `RESEND_API_KEY`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` before launch: sign-in now fails closed without them (`config_missing` in Workers Logs).
 
 ## Later (post-MVP, from the architecture doc)
 
-- Review follow-ups: keep several original files (opt-in works for one file); calibrate FTP for
-  athletes without a power meter; use the fuel self-report in the next fuel plan; feed per-km run
-  fade into the run blocks; exclude the lazy FIT SDK chunk (~64 KB gzip) from the service-worker
-  precache; email nudge after race day.
+- Review: an FTP estimate from heart rate + speed alone (no power) is not reliable and is
+  skipped; revisit if a validated model turns up.
 - Printed vinyl stickers (partner, price).
 - Garmin/Strava sync; native app wrappers; German translation; CHF prices.

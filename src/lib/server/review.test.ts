@@ -12,6 +12,7 @@ import type { Db } from './db/index';
 import * as t from './db/schema';
 import { createTestDb, seedRace, seedUser } from './testing/db';
 import { deleteAccountData, deleteRace, exportUserData, fitKey, profileKey } from './races';
+import { readFileSync as readFixture } from 'node:fs';
 import { loadReviewPage, reviewOpen } from './review';
 
 const h = vi.hoisted((): { db: unknown; files: unknown } => ({ db: null, files: null }));
@@ -168,7 +169,7 @@ describe('PUT /api/races/[id]/review: access', () => {
 		const row = (await db.select().from(t.raceResult))[0];
 		expect(row.source).toBe('fit');
 		expect(row.fileName).toBe('race.fit');
-		expect(row.r2FitKey).toBeNull();
+		expect(await db.select().from(t.reviewFile)).toHaveLength(0);
 		expect(row.legsJson.length + (row.climbsJson ?? '').length).toBeLessThan(4000);
 		expect([...files.objects.keys()].some((k) => k.endsWith('.fit'))).toBe(false);
 	});
@@ -256,9 +257,93 @@ describe('opt-in .FIT file', () => {
 			await status(fileRoute.PUT(ev(putFile(fitBytes, { 'x-file-name': 'race%2014jun.fit' }))))
 		).toBe(200);
 		expect(files.objects.get(fitKey('u1', 'r1'))?.byteLength).toBe(fitBytes.byteLength);
-		const row = (await db.select().from(t.raceResult))[0];
-		expect(row.r2FitKey).toBe('users/u1/races/r1/activity.fit');
-		expect(row.fileName).toBe('race 14jun.fit');
+		const kept = (await db.select().from(t.reviewFile))[0];
+		expect(kept).toMatchObject({
+			slot: 1,
+			r2Key: 'users/u1/races/r1/activity.fit',
+			fileName: 'race 14jun.fit',
+			bytes: fitBytes.byteLength,
+			sport: null
+		});
+	});
+
+	it('keeps up to 3 files (swim, bike, run) in slots 1–3, each with its sport', async () => {
+		const part = (name: string) =>
+			new Uint8Array(readFixture(new URL(`../../../tests/fixtures/fit/${name}`, import.meta.url)));
+		const parts = [part('swim.fit'), part('bike.fit'), part('run.fit')];
+		const put = (slot: string, body: Uint8Array, sport: string) =>
+			fileRoute.PUT(
+				ev(
+					new Request(`${url}/file?slot=${slot}`, {
+						method: 'PUT',
+						headers: {
+							'content-type': 'application/octet-stream',
+							'x-file-name': `${sport}.fit`,
+							'x-file-sport': sport
+						},
+						body: body as unknown as BodyInit
+					})
+				)
+			);
+		await reviewRoute.PUT(ev(putReview()));
+		expect(await status(put('1', parts[0], 'swim'))).toBe(200);
+		expect(await status(put('2', parts[1], 'bike'))).toBe(200);
+		expect(await status(put('3', parts[2], 'run'))).toBe(200);
+		expect(await status(put('4', parts[2], 'run'))).toBe(400);
+		expect(await status(put('0', parts[2], 'run'))).toBe(400);
+		const keys = [1, 2, 3].map((s) => fitKey('u1', 'r1', s));
+		expect(keys).toEqual([
+			'users/u1/races/r1/activity.fit',
+			'users/u1/races/r1/activity-2.fit',
+			'users/u1/races/r1/activity-3.fit'
+		]);
+		expect(keys.every((k) => files.objects.has(k))).toBe(true);
+		const rows = await db.select().from(t.reviewFile).orderBy(t.reviewFile.slot);
+		expect(rows.map((r) => r.sport)).toEqual(['swim', 'bike', 'run']);
+
+		// Download by slot; the page lists all three.
+		const got = await fileRoute.GET(ev(new Request(`${url}/file?slot=2`)));
+		expect(Buffer.from(await got.arrayBuffer()).equals(Buffer.from(parts[1]))).toBe(true);
+		expect(got.headers.get('content-disposition')).toContain('activity-2.fit');
+		const page = await loadReviewPage(db, files as never, 'u1', 'r1');
+		if (page.locked || !page.result) throw new Error('expected a review');
+		expect(page.result.files.map((f) => f.slot)).toEqual([1, 2, 3]);
+
+		// Export holds all three.
+		const data = await exportUserData(db as never, files as never, 'u1');
+		expect(data.activityFiles.r1.map((f) => f.sport)).toEqual(['swim', 'bike', 'run']);
+		expect(
+			Buffer.from(data.activityFiles.r1[2].base64!, 'base64').equals(Buffer.from(parts[2]))
+		).toBe(true);
+
+		// Removing one keeps the others.
+		await fileRoute.DELETE(ev(new Request(`${url}/file?slot=2`, { method: 'DELETE' })));
+		expect(files.objects.has(keys[1])).toBe(false);
+		expect(files.objects.has(keys[0]) && files.objects.has(keys[2])).toBe(true);
+		expect(await status(fileRoute.GET(ev(new Request(`${url}/file?slot=2`))))).toBe(404);
+
+		// Deleting the review removes the rest.
+		await reviewRoute.DELETE(ev(new Request(url, { method: 'DELETE' })));
+		expect(keys.some((k) => files.objects.has(k))).toBe(false);
+		expect(await db.select().from(t.reviewFile)).toHaveLength(0);
+	});
+
+	it('race and account deletion remove every slot', async () => {
+		await reviewRoute.PUT(ev(putReview()));
+		for (const slot of [1, 2, 3])
+			await fileRoute.PUT(
+				ev(
+					new Request(`${url}/file?slot=${slot}`, {
+						method: 'PUT',
+						headers: { 'content-type': 'application/octet-stream' },
+						body: fitBytes as unknown as BodyInit
+					})
+				)
+			);
+		const race = (await db.select().from(t.race).where(eq(t.race.id, 'r1')))[0];
+		await deleteRace(db as never, files as never, 'u1', race);
+		expect([1, 2, 3].some((s) => files.objects.has(fitKey('u1', 'r1', s)))).toBe(false);
+		expect(await db.select().from(t.reviewFile)).toHaveLength(0);
 	});
 
 	it('access rules apply to the file too', async () => {
@@ -271,8 +356,8 @@ describe('opt-in .FIT file', () => {
 		await fileRoute.PUT(ev(putFile(fitBytes)));
 		const data = await exportUserData(db as never, files as never, 'u1');
 		expect(data.raceResults).toHaveLength(1);
-		const exported = data.activityFiles.r1!;
-		expect(Buffer.from(exported.base64, 'base64').equals(Buffer.from(fitBytes))).toBe(true);
+		const exported = data.activityFiles.r1[0];
+		expect(Buffer.from(exported.base64!, 'base64').equals(Buffer.from(fitBytes))).toBe(true);
 
 		await deleteAccountData(db as never, files as never, 'u1');
 		expect(files.objects.has(fitKey('u1', 'r1'))).toBe(false);
@@ -310,7 +395,12 @@ describe('review page data + calibration', () => {
 		const after = await loadReviewPage(db, files as never, 'u1', 'r1');
 		if (after.locked || !after.result) throw new Error('expected a review');
 		expect(after.result.review.headline).toMatch(/^Bike: rode climbs \d+% over cap/);
-		expect(after.result.calibration.suggestions.map((s) => s.key).sort()).toEqual(['bike', 'swim']);
+		// The fixture rode the climbs over the cap and faded: the run blocks get more hold back.
+		expect(after.result.calibration.suggestions.map((s) => s.key).sort()).toEqual([
+			'bike',
+			'runSplit',
+			'swim'
+		]);
 		expect(after.racesCount).toBe(0);
 	});
 
@@ -365,6 +455,47 @@ describe('review page data + calibration', () => {
 			await profileRoute.GET(ev(new Request('http://localhost/api/me/profile')))
 		).json<{ profile: { inputs: { cdaFactor?: number } } }>();
 		expect(me.profile.inputs.cdaFactor).toBe(profile.cdaFactor);
+	});
+
+	it('fuel self-report and FTP estimate reach the profile only on confirm', async () => {
+		// The plan was made without an FTP; the race file has power.
+		await db.update(t.plan).set({
+			inputsJson: JSON.stringify({
+				setup: mockupSetup,
+				athlete: { ...mockupAthlete, ftpW: null }
+			})
+		});
+		await db.update(t.athleteProfile).set({ ftpW: null });
+		await reviewRoute.PUT(ev(putReview()));
+		await reviewRoute.PATCH(
+			ev(jsonReq('PATCH', { fuel: { carbs: 'all', fluid: 'planned', stomach: 'bad' } }))
+		);
+		const page = await loadReviewPage(db, files as never, 'u1', 'r1');
+		if (page.locked || !page.result) throw new Error('expected a review');
+		const keys = page.result.calibration.suggestions.map((s) => s.key);
+		expect(keys).toEqual(expect.arrayContaining(['carbs', 'ftp']));
+		const ftp = page.result.calibration.suggestions.find((s) => s.key === 'ftp')!;
+		expect(ftp.from).toBeNull();
+		expect(ftp.reason).toMatch(/^Estimate:/);
+		expect((await db.select().from(t.athleteProfile))[0].carbsFactor).toBeNull();
+
+		const calReq = (k: string[]) =>
+			jsonReq('POST', { keys: k }, 'http://localhost/api/races/r1/review/calibration');
+		const res = await calRoute.POST(ev(calReq(['carbs', 'ftp'])));
+		const body = await res.json<{ applied: string[]; athlete: { ftpW: number | null } }>();
+		expect(body.applied.sort()).toEqual(['carbs', 'ftp']);
+		const profile = (await db.select().from(t.athleteProfile))[0];
+		expect(profile.carbsFactor).toBe(0.9);
+		expect(profile.ftpW).toBe(ftp.to);
+		const me = await (
+			await profileRoute.GET(ev(new Request('http://localhost/api/me/profile')))
+		).json<{ profile: { inputs: { carbsFactor?: number; ftpW: number | null } } }>();
+		expect(me.profile.inputs.carbsFactor).toBe(0.9);
+
+		// An FTP entered since then is never replaced by the estimate.
+		await db.update(t.athleteProfile).set({ ftpW: 300 });
+		expect(await status(calRoute.POST(ev(calReq(['ftp']))))).toBe(409);
+		expect((await db.select().from(t.athleteProfile))[0].ftpW).toBe(300);
 	});
 
 	it('DELETE removes the review', async () => {

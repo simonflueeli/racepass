@@ -111,6 +111,28 @@
 			</button>
 		</form>
 
+		<h2 class="mt-8 text-sm font-bold">Race review email</h2>
+		<p class="mt-1 text-sm text-muted">
+			The day after race day we ask how it went and link to your race review (once per race, only
+			with a Race Pass and no review yet).
+		</p>
+		<form method="POST" action="?/reviewEmails" use:enhance class="mt-3">
+			<input type="hidden" name="on" value={data.reviewEmails ? '0' : '1'} />
+			<button
+				type="submit"
+				aria-pressed={data.reviewEmails}
+				class="flex h-12 w-full items-center justify-between rounded-2xl border border-line bg-card px-4 text-sm font-bold"
+			>
+				<span>After-race review email</span>
+				<span
+					data-testid="review-emails-state"
+					class={data.reviewEmails ? 'text-ink' : 'text-muted'}
+				>
+					{data.reviewEmails ? 'On · turn off' : 'Off · turn on'}
+				</span>
+			</button>
+		</form>
+
 		<h2 class="mt-8 text-sm font-bold">Your data</h2>
 		<p class="mt-1 text-sm text-muted">
 			Download everything we store about you: races, plans, courses and your profile.

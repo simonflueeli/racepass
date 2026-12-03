@@ -1,40 +1,13 @@
-import { expect, test, type Page } from '@playwright/test';
-import { gotoApp, hydrated, signIn, uniqueEmail } from './helpers';
+import { expect, test } from '@playwright/test';
+import { gotoApp, saveFixtureRace } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
-
-/** The mockup athlete with the 90 km two-loop fixture; ends on the saved race page. */
-async function saveFixtureRace(page: Page) {
-	await gotoApp(page, '/plan/new', { ready: true });
-	await page.getByLabel('Race', { exact: true }).fill('Cheer Test 70.3');
-	await page.getByLabel('Date').fill('2099-06-14');
-	await page
-		.getByLabel('Bike course GPX file')
-		.setInputFiles('tests/fixtures/bike-70.3-2loops.gpx');
-	await expect(page.getByText('BIKE · 2 LOOPS')).toBeVisible();
-	await page.getByRole('button', { name: 'Continue' }).click();
-	await expect(page).toHaveURL(/\/plan\/new\/athlete$/);
-	await hydrated(page, { ready: true });
-	await page.getByLabel('Swim pace').fill('1:50');
-	await page.getByLabel('Bike FTP').fill('280');
-	await page.getByLabel('Run threshold').fill('4:25');
-	await page.getByLabel('Body weight').fill('74');
-	await page.getByLabel('Sweat rate').fill('0.9');
-	await page.getByRole('button', { name: 'Build my race plan' }).click();
-	await expect(page.getByTestId('finish-time')).toHaveText(/^\d:\d\d:\d\d$/);
-	await page.getByRole('button', { name: 'Save race' }).click();
-	await expect(page).toHaveURL(/\/login\?next=/);
-	const email = uniqueEmail('cheer');
-	await signIn(page, email);
-	await expect(page).toHaveURL(/\/races\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-	return { raceId: page.url().split('/').pop()!, email };
-}
 
 test('owner enables the cheer link, family sees it signed out, owner disables it', async ({
 	page,
 	browser
 }) => {
-	const { raceId } = await saveFixtureRace(page);
+	const raceId = await saveFixtureRace(page, { name: 'Cheer Test 70.3', emailPrefix: 'cheer' });
 
 	// Without a Race Pass the API refuses (403); someone else's race is a 404.
 	expect(

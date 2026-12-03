@@ -15,20 +15,17 @@ export type Strategy =
 	| 'immutable'
 	/** Private race page or its `__data.json`: network first, cached copy only when the network fails. */
 	| 'page'
-	/** Google Fonts CSS/woff2 for the UI: stale-while-revalidate (public, versioned by URL). */
-	| 'font-cdn'
 	/** Not handled by the service worker. */
 	| 'network';
 
 export type RequestInfo = { method: string; url: URL };
 
-/** Cache names. `build` caches are per version; pages and fonts survive updates. */
+/** Cache names. `build` caches are per version; the pages cache survives updates. */
 export const CACHE_PREFIX = 'pacecard-';
 export const buildCacheName = (version: string) => `${CACHE_PREFIX}build-${version}`;
 export const PAGES_CACHE = `${CACHE_PREFIX}pages`;
-export const FONTS_CACHE = `${CACHE_PREFIX}fonts`;
-
-const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
+/** Held the Google Fonts files of earlier versions; deleted when old caches are cleaned up. */
+export const LEGACY_FONTS_CACHE = `${CACHE_PREFIX}fonts`;
 
 /**
  * The race-day pages that open offline: my races, a race, its plan, fuel and export pages, plus
@@ -36,7 +33,7 @@ const FONT_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com']);
  */
 const PAGE_RE = /^\/races(?:\/[^/]+(?:\/(?:plan|fuel|export))?)?(?:\/__data\.json)?$/;
 
-/** Static files worth precaching: export/UI fonts, icons and the manifest (not the OG image etc.). */
+/** Static files worth precaching: export fonts, icons and the manifest (not the OG image etc.). */
 export function isPrecachedAsset(path: string): boolean {
 	const p = path.replace(/^\//, '');
 	return (
@@ -47,7 +44,7 @@ export function isPrecachedAsset(path: string): boolean {
 export function strategyFor(req: RequestInfo, origin: string, precached: Set<string>): Strategy {
 	if (req.method !== 'GET') return 'network';
 	const { url } = req;
-	if (url.origin !== origin) return FONT_HOSTS.has(url.hostname) ? 'font-cdn' : 'network';
+	if (url.origin !== origin) return 'network';
 	const path = url.pathname;
 	if (precached.has(path)) return 'precache';
 	if (path.startsWith('/_app/immutable/')) return 'immutable';

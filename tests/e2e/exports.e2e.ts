@@ -1,38 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { gotoApp, hydrated, signIn, trackCsp, uniqueEmail } from './helpers';
+import { gotoApp, saveFixtureRace, trackCsp } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
 /** Optional: also copy the downloads and a page screenshot here (manual evidence runs). */
 const EVIDENCE = process.env.EXPORT_EVIDENCE_DIR;
-
-/** The mockup athlete with the 90 km two-loop fixture; ends on the saved race page. */
-async function saveFixtureRace(page: Page) {
-	await gotoApp(page, '/plan/new', { ready: true });
-	await page.getByLabel('Race', { exact: true }).fill('Export Test 70.3 Zürich');
-	await page.getByLabel('Date').fill('2099-06-14');
-	await page
-		.getByLabel('Bike course GPX file')
-		.setInputFiles('tests/fixtures/bike-70.3-2loops.gpx');
-	await expect(page.getByText('BIKE · 2 LOOPS')).toBeVisible();
-	await page.getByRole('button', { name: 'Continue' }).click();
-	await expect(page).toHaveURL(/\/plan\/new\/athlete$/);
-	await hydrated(page, { ready: true });
-	await page.getByLabel('Swim pace').fill('1:50');
-	await page.getByLabel('Bike FTP').fill('280');
-	await page.getByLabel('Run threshold').fill('4:25');
-	await page.getByLabel('Body weight').fill('74');
-	await page.getByLabel('Sweat rate').fill('0.9');
-	await page.getByRole('button', { name: 'Build my race plan' }).click();
-	await expect(page.getByTestId('finish-time')).toHaveText(/^\d:\d\d:\d\d$/);
-	await page.getByRole('button', { name: 'Save race' }).click();
-	await expect(page).toHaveURL(/\/login\?next=/);
-	await signIn(page, uniqueEmail('export'));
-	await expect(page).toHaveURL(/\/races\/[0-9a-f-]{36}$/, { timeout: 20_000 });
-	return page.url().split('/').pop()!;
-}
 
 async function grab(page: Page, testId: string) {
 	const [download] = await Promise.all([
@@ -49,7 +23,10 @@ test('export page: paywalled, then sticker sheet, lock screen and plan PDF downl
 	page
 }) => {
 	const csp = trackCsp(page);
-	const raceId = await saveFixtureRace(page);
+	const raceId = await saveFixtureRace(page, {
+		name: 'Export Test 70.3 Zürich',
+		emailPrefix: 'export'
+	});
 
 	// No Race Pass yet: the export page sends the owner to the paywall for this race.
 	await gotoApp(page, `/races/${raceId}/export`);

@@ -15,7 +15,7 @@ export default defineConfig({
 			adapter: adapter(),
 			// SvelteKit adds nonces (dynamic pages) or hashes (prerendered pages, via <meta>) for its own
 			// inline scripts and styles. No Stripe JS (Checkout is a redirect) and no Google JS (sign-in
-			// is a redirect). Fonts come from Google Fonts (app.html). Same-origin service worker and
+			// is a redirect). Fonts are self-hosted. Same-origin service worker and
 			// manifest are allowed. `frame-ancestors` is sent as a header (hooks.server.ts / _headers):
 			// it is ignored in the meta tag of prerendered pages.
 			csp: {
@@ -23,10 +23,10 @@ export default defineConfig({
 				directives: {
 					'default-src': ['self'],
 					'script-src': ['self'],
-					'style-src': ['self', 'https://fonts.googleapis.com'],
+					'style-src': ['self'],
 					// Inline style="" attributes (app.html wrapper, Svelte output). Attributes only; no <style>.
 					'style-src-attr': ['unsafe-inline'],
-					'font-src': ['self', 'data:', 'https://fonts.gstatic.com'],
+					'font-src': ['self'],
 					'img-src': ['self', 'data:', 'blob:'],
 					'connect-src': ['self'],
 					'worker-src': ['self'],

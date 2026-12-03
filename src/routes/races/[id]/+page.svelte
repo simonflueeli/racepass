@@ -13,19 +13,15 @@
 
 	let { data }: PageProps = $props();
 
-	let name = $state('');
-	let date = $state('');
-	let startTime = $state('');
+	// Writable deriveds: rendered with the server value (so the SSR/hydrated input is never empty)
+	// and re-synced when the load data changes after a save.
+	let name = $derived(data.race.name);
+	let date = $derived(data.race.date);
+	let startTime = $derived(data.race.startTime);
 	let message = $state('');
 	let error = $state('');
 	let busy = $state(false);
 	let confirmDelete = $state(false);
-
-	$effect(() => {
-		name = data.race.name;
-		date = data.race.date;
-		startTime = data.race.startTime;
-	});
 
 	const passHref = $derived(`${resolve('/pass')}?race=${data.race.id}`);
 	const raceLine = $derived(

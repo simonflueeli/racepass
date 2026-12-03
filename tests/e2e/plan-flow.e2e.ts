@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
+import { gotoApp, hydrated } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
 test('free flow: upload GPX, enter inputs, see predicted finish', async ({ page }) => {
-	await page.goto('/plan/new');
+	await gotoApp(page, '/plan/new', { ready: true });
 
 	// Continue is disabled until a course and a date exist.
 	await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
@@ -38,6 +39,8 @@ test('free flow: upload GPX, enter inputs, see predicted finish', async ({ page 
 
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await expect(page).toHaveURL(/\/plan\/new\/athlete$/);
+	await hydrated(page, { ready: true });
+	await expect(page).toHaveURL(/\/plan\/new\/athlete$/);
 
 	// Validation messages.
 	await page.getByRole('button', { name: 'Build my race plan' }).click();
@@ -63,12 +66,12 @@ test('free flow: upload GPX, enter inputs, see predicted finish', async ({ page 
 	await page.screenshot({ path: 'test-results/prediction.png', fullPage: true });
 
 	// Draft survives a reload on step 1.
-	await page.goto('/plan/new');
+	await gotoApp(page, '/plan/new', { ready: true });
 	await expect(page.getByLabel('Race', { exact: true })).toHaveValue('Test Triathlon 70.3');
 	await expect(page.getByText('BIKE · 2 LOOPS')).toBeVisible();
 
 	// Paywall.
-	await page.goto('/plan/new/prediction');
+	await gotoApp(page, '/plan/new/prediction');
 	await page.getByRole('link', { name: 'Get Race Pass · €19' }).click();
 	await expect(page).toHaveURL(/\/pass$/);
 	await expect(page.getByText(/Your free prediction: \d:\d\d:\d\d/)).toBeVisible();
@@ -78,9 +81,9 @@ test('free flow: upload GPX, enter inputs, see predicted finish', async ({ page 
 	await expect(page).toHaveURL(/\/login\?next=%2Fpass%3Fcheckout%3Drace_pass$/);
 
 	// Start over clears the draft.
-	await page.goto('/plan/new');
+	await gotoApp(page, '/plan/new', { ready: true });
 	await page.getByRole('button', { name: 'Start over' }).click();
 	await expect(page.getByLabel('Race', { exact: true })).toHaveValue('');
-	await page.goto('/plan/new/prediction');
+	await gotoApp(page, '/plan/new/prediction');
 	await expect(page).toHaveURL(/\/plan\/new$/);
 });

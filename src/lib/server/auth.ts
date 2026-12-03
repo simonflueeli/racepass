@@ -13,6 +13,7 @@ import { getDb } from './db/index';
 import * as schema from './db/schema';
 import { getEnv } from './bindings';
 import { sendMagicLink } from './email';
+import { isDevToolsEnabled } from './devtools';
 
 export const SESSION_MAX_AGE_S = 60 * 60 * 24 * 30;
 export const MAGIC_LINK_TTL_S = 15 * 60;
@@ -45,7 +46,13 @@ export function createAuth(origin: string) {
 			// Rolling: the expiry is pushed out when the session is used and older than a day.
 			updateAge: 60 * 60 * 24
 		},
+		// Better Auth's limiter is on in production (magic-link verify: 5/min per IP). The e2e server
+		// (dev gate open) turns it off: all parallel test workers share one IP against one server.
+		rateLimit: { enabled: !isDevToolsEnabled(dev, env) },
 		advanced: {
+			// Behind Cloudflare the client IP is cf-connecting-ip; without it every visitor would
+			// share one rate-limit bucket.
+			ipAddress: { ipAddressHeaders: ['cf-connecting-ip', 'x-forwarded-for'] },
 			useSecureCookies: secure,
 			defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', secure }
 		},

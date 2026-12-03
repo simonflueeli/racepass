@@ -202,7 +202,7 @@
 <AppShell>
 	<AppHeader label="Step 1 of 2" />
 
-	<div class="px-6 pt-3">
+	<div class="px-6 pt-3" data-ready={loaded}>
 		<h1 class="m-0 num text-[44px] leading-[0.95] font-extrabold tracking-tight uppercase">
 			Your course
 		</h1>

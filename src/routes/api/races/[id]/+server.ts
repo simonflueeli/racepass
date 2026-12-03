@@ -10,12 +10,19 @@ import {
 	runAidStationsFor
 } from '#lib/server/races.ts';
 import { patchRaceSchema } from '#lib/race-schema.ts';
+import type { Prediction } from '#lib/engine-client.ts';
+import { hasRaceAccess } from '#lib/server/entitlements.ts';
+import { freePrediction } from '#lib/server/plans.ts';
 
 export const GET: RequestHandler = async (event) => {
 	const user = requireUser(event);
 	const db = getDb();
 	const race = await getOwnedRace(db, user.id, event.params.id);
 	const plan = await latestPlan(db, race.id);
+	// The stored row may hold a full (paid) plan: free fields only, unless the race is unlocked.
+	const stored = plan ? (JSON.parse(plan.outputJson) as Prediction) : null;
+	const prediction =
+		stored && ((await hasRaceAccess(db, user.id, race.id)) ? stored : freePrediction(stored));
 	return json({
 		race,
 		aidStations: await aidStationsFor(db, race.bikeCourseId),
@@ -23,7 +30,7 @@ export const GET: RequestHandler = async (event) => {
 		plan: plan && {
 			version: plan.version,
 			engineVersion: plan.engineVersion,
-			prediction: JSON.parse(plan.outputJson) as unknown
+			prediction
 		}
 	});
 };

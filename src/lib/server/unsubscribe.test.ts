@@ -32,7 +32,7 @@ describe('sendEmail (weather)', () => {
 			{ to: 'a@example.com', subject: 'S', text: 'T', html: '<p>T</p>' },
 			{},
 			{ kind: 'weather', url: 'https://x/races/1' },
-			fetchFn
+			{ isDev: true, fetchFn }
 		);
 		expect(fetchFn).not.toHaveBeenCalled();
 		expect(getOutbox()).toMatchObject([
@@ -52,12 +52,25 @@ describe('sendEmail (weather)', () => {
 			},
 			{ RESEND_API_KEY: 'k' },
 			{ kind: 'weather', url: 'u' },
-			fetchFn
+			{ isDev: false, fetchFn }
 		);
 		const body = JSON.parse((fetchFn.mock.calls[0] as [string, RequestInit])[1].body as string) as {
 			headers: Record<string, string>;
 		};
 		expect(body.headers['List-Unsubscribe']).toBe('<https://x/u>');
+		expect(getOutbox()).toHaveLength(0);
+	});
+
+	it('without Resend and with the dev gate closed throws and logs nothing', async () => {
+		await expect(
+			sendEmail(
+				{ to: 'a@example.com', subject: 'S', text: 'T', html: 'H' },
+				{ ENABLE_DEV_OUTBOX: '' },
+				{ kind: 'weather', url: 'https://x/races/1' },
+				{ isDev: false, fetchFn: vi.fn() }
+			)
+		).rejects.toThrow(/not configured/);
+		expect(console.log).not.toHaveBeenCalled();
 		expect(getOutbox()).toHaveLength(0);
 	});
 });

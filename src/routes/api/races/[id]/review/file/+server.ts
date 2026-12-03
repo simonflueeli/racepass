@@ -2,7 +2,13 @@ import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getDb, getFiles } from '#lib/server/db/index.ts';
 import { requireUser } from '#lib/server/guards.ts';
-import { getResult, removeFitFile, requireReviewAccess, storeFitFile } from '#lib/server/review.ts';
+import {
+	getResult,
+	removeFitFile,
+	requireReviewAccess,
+	requireReviewOwner,
+	storeFitFile
+} from '#lib/server/review.ts';
 import { readBodyBytes } from '#lib/server/body.ts';
 import { MAX_FIT_UPLOAD_BYTES, isFitFile } from '#lib/review-schema.ts';
 
@@ -28,11 +34,11 @@ export const PUT: RequestHandler = async (event) => {
 	return json({ ok: true, bytes: bytes.byteLength });
 };
 
-/** GET: download the kept file. */
+/** GET: download the kept file (owner only, also after access ended). */
 export const GET: RequestHandler = async (event) => {
 	const user = requireUser(event);
 	const db = getDb();
-	const race = await requireReviewAccess(db, user.id, event.params.id);
+	const race = await requireReviewOwner(db, user.id, event.params.id);
 	const row = await getResult(db, race.id);
 	const obj = row?.r2FitKey ? await getFiles().get(row.r2FitKey) : null;
 	if (!obj) error(404, 'No file kept for this race');
@@ -45,11 +51,11 @@ export const GET: RequestHandler = async (event) => {
 	});
 };
 
-/** DELETE: remove the kept file (the review stays). */
+/** DELETE: remove the kept file, the review stays (owner only, also after access ended). */
 export const DELETE: RequestHandler = async (event) => {
 	const user = requireUser(event);
 	const db = getDb();
-	const race = await requireReviewAccess(db, user.id, event.params.id);
+	const race = await requireReviewOwner(db, user.id, event.params.id);
 	await removeFitFile(db, getFiles(), race.id);
 	return json({ ok: true });
 };

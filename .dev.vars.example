@@ -4,11 +4,13 @@
 # Required in production (32+ random chars: `openssl rand -base64 32`). In `vite dev` a
 # built-in dev-only fallback is used when this is unset.
 BETTER_AUTH_SECRET=change-me-to-a-long-random-string
-# Public origin of the app. Optional locally (derived from the request).
+# Public origin of the app. Required in production (auth refuses to start without it and logs
+# `config_missing`); optional with the dev gate open (derived from the request).
 BETTER_AUTH_URL=http://localhost:5173
 
-# Email via Resend. Leave RESEND_API_KEY empty locally: magic links are then logged to the
-# server console and, with ENABLE_DEV_OUTBOX=1, readable at /api/dev/outbox.
+# Email via Resend. Required in production: without it sign-in fails closed (generic error on
+# /login, nothing logged). Leave it empty locally: with the dev gate open (vite dev or
+# ENABLE_DEV_OUTBOX=1) magic links go to the dev outbox at /api/dev/outbox instead.
 RESEND_API_KEY=
 EMAIL_FROM=Pacecard <login@example.com>
 
@@ -20,6 +22,9 @@ GOOGLE_CLIENT_SECRET=
 # (vite dev or ENABLE_DEV_OUTBOX=1) checkout then uses the test page /dev/checkout, no real payment.
 # Use test-mode keys (sk_test_…) and `stripe listen` to try the real Stripe Checkout locally.
 STRIPE_SECRET_KEY=
+# Webhook events: checkout.session.completed, checkout.session.async_payment_succeeded,
+# checkout.session.async_payment_failed, charge.refunded, charge.dispute.created,
+# charge.dispute.closed.
 STRIPE_WEBHOOK_SECRET=
 # Price ids (price_…): Race Pass EUR 19 and Season Pass EUR 49, one-time, tax behaviour inclusive.
 STRIPE_PRICE_RACE_PASS=

@@ -292,6 +292,54 @@ describe('handleStripeWebhook', () => {
 		});
 		expect(await hasRaceAccess(db, 'u1', 'r1')).toBe(false);
 	});
+
+	it('charge.dispute.created ends access; a won dispute reactivates, a lost one does not', async () => {
+		const db = await setup();
+		const { api, sessions } = fakeStripe();
+		sessions.set(session.id, session);
+		const send = async (e: unknown) => {
+			const res = await handleStripeWebhook(await signed(e), { db, env, stripe: api });
+			expect(res.status).toBe(200);
+			return (await res.json<{ result: string }>()).result;
+		};
+		await send(
+			event('checkout.session.completed', { ...session, amount_total: 1900, currency: 'eur' })
+		);
+		const [bought] = await rows(db);
+		expect(bought).toMatchObject({ amountTotal: 1900, currency: 'eur' });
+
+		const dispute = { id: 'dp_1', object: 'dispute', charge: 'ch_1', payment_intent: 'pi_1' };
+		expect(
+			await send(event('charge.dispute.created', { ...dispute, status: 'needs_response' }))
+		).toBe('disputed');
+		expect(await hasRaceAccess(db, 'u1', 'r1')).toBe(false);
+		expect((await rows(db))[0].status).toBe('disputed');
+
+		expect(await send(event('charge.dispute.closed', { ...dispute, status: 'lost' }))).toBe(
+			'dispute_closed'
+		);
+		expect(await hasRaceAccess(db, 'u1', 'r1')).toBe(false);
+
+		expect(await send(event('charge.dispute.closed', { ...dispute, status: 'won' }))).toBe(
+			'dispute_won'
+		);
+		expect(await hasRaceAccess(db, 'u1', 'r1')).toBe(true);
+	});
+
+	it('a won dispute never reactivates a refunded entitlement', async () => {
+		const db = await setup();
+		const { api, sessions } = fakeStripe();
+		sessions.set(session.id, session);
+		const send = async (e: unknown) =>
+			handleStripeWebhook(await signed(e), { db, env, stripe: api });
+		await send(event('checkout.session.completed', session));
+		await send(event('charge.refunded', { id: 'ch_1', payment_intent: 'pi_1', refunded: true }));
+		await send(
+			event('charge.dispute.closed', { id: 'dp_1', payment_intent: 'pi_1', status: 'won' })
+		);
+		expect((await rows(db))[0].status).toBe('refunded');
+		expect(await hasRaceAccess(db, 'u1', 'r1')).toBe(false);
+	});
 });
 
 function thrownStatus(p: Promise<unknown>) {

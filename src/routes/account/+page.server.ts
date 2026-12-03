@@ -5,15 +5,22 @@ import { getAuth } from '#lib/server/auth.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { user as userTable } from '#lib/server/db/schema.ts';
 import { requireUser, requireUserOrLogin } from '#lib/server/guards.ts';
+import { listPasses } from '#lib/server/entitlements.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const user = requireUserOrLogin(event);
-	const row = await getDb()
+	const db = getDb();
+	const row = await db
 		.select({ weatherEmails: userTable.weatherEmails })
 		.from(userTable)
 		.where(eq(userTable.id, user.id))
 		.get();
-	return { email: user.email, name: user.name, weatherEmails: row?.weatherEmails ?? true };
+	return {
+		email: user.email,
+		name: user.name,
+		weatherEmails: row?.weatherEmails ?? true,
+		passes: await listPasses(db, user.id)
+	};
 };
 
 export const actions: Actions = {

@@ -4,11 +4,19 @@
 	import AppShell from '#lib/components/app/AppShell.svelte';
 	import Cta from '#lib/components/app/Cta.svelte';
 	import LockedTeaser from '#lib/components/app/LockedTeaser.svelte';
+	import type { Snippet } from 'svelte';
 	import type { LockedPlanData } from '#lib/server/plans.ts';
 	import { formatDuration } from '#lib/format.ts';
 
-	let { data, what }: { data: LockedPlanData; what: 'race plan' | 'fuel plan' | 'race review' } =
-		$props();
+	let {
+		data,
+		what,
+		children
+	}: {
+		data: LockedPlanData;
+		what: 'race plan' | 'fuel plan' | 'race review';
+		children?: Snippet;
+	} = $props();
 </script>
 
 <AppShell>
@@ -30,4 +38,5 @@
 		<Cta href={`${resolve('/pass')}?race=${data.race.id}`}>Get Race Pass · €19</Cta>
 		<p class="mt-3 px-1 text-xs text-muted">One-time payment. No subscription.</p>
 	</div>
+	{@render children?.()}
 </AppShell>

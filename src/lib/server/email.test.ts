@@ -1,9 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearOutbox, getOutbox, isOutboxEnabled, magicLinkContent, sendMagicLink } from './email';
+import {
+	EmailNotConfiguredError,
+	clearOutbox,
+	getOutbox,
+	isOutboxEnabled,
+	magicLinkContent,
+	sendMagicLink
+} from './email';
 
 beforeEach(() => {
 	clearOutbox();
+	vi.restoreAllMocks();
 	vi.spyOn(console, 'log').mockImplementation(() => {});
+	vi.spyOn(console, 'warn').mockImplementation(() => {});
+	vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
 describe('dev outbox gate', () => {
@@ -19,12 +29,42 @@ describe('dev outbox gate', () => {
 });
 
 describe('sendMagicLink', () => {
-	it('without RESEND_API_KEY logs and stores the link, no network', async () => {
+	it('without RESEND_API_KEY and the dev gate open stores the link in the outbox, no network', async () => {
 		const fetchFn = vi.fn();
-		await sendMagicLink('a@example.com', 'http://x/link', {}, fetchFn);
+		await sendMagicLink('a@example.com', 'http://x/link', {}, { isDev: true, fetchFn });
 		expect(fetchFn).not.toHaveBeenCalled();
-		expect(getOutbox()).toMatchObject([{ to: 'a@example.com', url: 'http://x/link' }]);
-		expect(console.log).toHaveBeenCalled();
+		expect(getOutbox()).toMatchObject([
+			{ to: 'a@example.com', url: 'http://x/link', kind: 'magic-link' }
+		]);
+	});
+
+	it('ENABLE_DEV_OUTBOX=1 opens the outbox outside vite dev (e2e)', async () => {
+		await sendMagicLink(
+			'a@example.com',
+			'http://x/link',
+			{ ENABLE_DEV_OUTBOX: '1' },
+			{
+				isDev: false,
+				fetchFn: vi.fn()
+			}
+		);
+		expect(getOutbox()).toHaveLength(1);
+	});
+
+	it('without RESEND_API_KEY in production fails closed: throws, never logs the link or address', async () => {
+		const fetchFn = vi.fn();
+		await expect(
+			sendMagicLink('a@example.com', 'http://x/link?token=secret', {}, { isDev: false, fetchFn })
+		).rejects.toBeInstanceOf(EmailNotConfiguredError);
+		expect(fetchFn).not.toHaveBeenCalled();
+		expect(getOutbox()).toHaveLength(0);
+		const logged = [console.log, console.warn, console.error]
+			.flatMap((f) => vi.mocked(f).mock.calls)
+			.map((c) => c.join(' '))
+			.join(' | ');
+		expect(logged).not.toContain('a@example.com');
+		expect(logged).not.toContain('token=secret');
+		expect(new EmailNotConfiguredError().message).not.toMatch(/@|http/);
 	});
 
 	it('with RESEND_API_KEY posts to Resend and does not store the link', async () => {
@@ -33,7 +73,7 @@ describe('sendMagicLink', () => {
 			'a@example.com',
 			'http://x/link?a=1&b=2',
 			{ RESEND_API_KEY: 're_test', EMAIL_FROM: 'Pacecard <hi@example.com>' },
-			fetchFn
+			{ isDev: false, fetchFn }
 		);
 		const [url, init] = fetchFn.mock.calls[0] as [string, RequestInit];
 		expect(url).toBe('https://api.resend.com/emails');
@@ -52,7 +92,7 @@ describe('sendMagicLink', () => {
 				'a@example.com',
 				'u',
 				{ RESEND_API_KEY: 'k' },
-				fetchFn as unknown as typeof fetch
+				{ fetchFn: fetchFn as unknown as typeof fetch }
 			)
 		).rejects.toThrow(/422/);
 	});

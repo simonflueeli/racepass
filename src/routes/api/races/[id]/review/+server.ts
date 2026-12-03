@@ -4,8 +4,11 @@ import { getDb, getFiles } from '#lib/server/db/index.ts';
 import { requireUser } from '#lib/server/guards.ts';
 import { getFullPlan } from '#lib/server/plans.ts';
 import {
+	actualFromRow,
 	deleteReview,
+	getResult,
 	requireReviewAccess,
+	requireReviewOwner,
 	saveFuelReport,
 	saveReview
 } from '#lib/server/review.ts';
@@ -46,11 +49,29 @@ export const PATCH: RequestHandler = async (event) => {
 	return json({ ok: true });
 };
 
-/** DELETE: remove the review and the opt-in file. */
+/**
+ * GET: the stored race summary (the owner's own data, also after the Race Pass ended). 404 when
+ * there is none. The plan comparison stays on the (paid) review page.
+ */
+export const GET: RequestHandler = async (event) => {
+	const user = requireUser(event);
+	const db = getDb();
+	const race = await requireReviewOwner(db, user.id, event.params.id);
+	const row = await getResult(db, race.id);
+	if (!row) error(404, 'No review for this race');
+	return json({
+		actual: actualFromRow(row),
+		fileName: row.fileName,
+		hasFile: Boolean(row.r2FitKey),
+		importedAt: row.importedAt
+	});
+};
+
+/** DELETE: remove the review and the opt-in file (owner only, also after access ended). */
 export const DELETE: RequestHandler = async (event) => {
 	const user = requireUser(event);
 	const db = getDb();
-	const race = await requireReviewAccess(db, user.id, event.params.id);
+	const race = await requireReviewOwner(db, user.id, event.params.id);
 	await deleteReview(db, getFiles(), race.id);
 	return json({ ok: true });
 };

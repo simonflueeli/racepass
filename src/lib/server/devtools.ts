@@ -9,3 +9,18 @@ export function isDevToolsEnabled(
 ): boolean {
 	return isDev || String(env?.ENABLE_DEV_OUTBOX) === '1';
 }
+
+/**
+ * Production config that auth cannot run without (names only, never values). With the dev gate
+ * open (vite dev, e2e) BETTER_AUTH_URL may be derived from the request.
+ */
+export function missingAuthConfig(
+	env: Pick<Env, 'BETTER_AUTH_SECRET' | 'BETTER_AUTH_URL' | 'ENABLE_DEV_OUTBOX'> | undefined,
+	isDev: boolean
+): string[] {
+	if (isDevToolsEnabled(isDev, env)) return [];
+	const missing: string[] = [];
+	if (!env?.BETTER_AUTH_SECRET) missing.push('BETTER_AUTH_SECRET');
+	if (!env?.BETTER_AUTH_URL) missing.push('BETTER_AUTH_URL');
+	return missing;
+}

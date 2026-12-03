@@ -55,6 +55,26 @@ export function errorRecord(i: ErrorLogInput): Record<string, unknown> {
 	};
 }
 
+/**
+ * One structured server log line for an expected failure (no PII: callers pass ids/counters only,
+ * the error contributes its name and a scrubbed message).
+ */
+export function logEvent(
+	level: 'warn' | 'error',
+	event: string,
+	fields: Record<string, string | number | boolean | null> = {},
+	error?: unknown
+): void {
+	const rec: Record<string, unknown> = { level, event, ...fields };
+	if (error !== undefined) {
+		rec.name = error instanceof Error ? error.name : typeof error;
+		rec.message = scrub(
+			error instanceof Error ? error.message : (JSON.stringify(error) ?? typeof error)
+		);
+	}
+	console[level](JSON.stringify(rec));
+}
+
 /** Writes the record to the console and returns the error id. */
 export function logError(input: Omit<ErrorLogInput, 'errorId'> & { errorId?: string }): string {
 	const errorId = input.errorId ?? newErrorId();

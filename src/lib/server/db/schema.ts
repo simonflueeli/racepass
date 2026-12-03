@@ -5,7 +5,15 @@
  * (JS keys are Better Auth field names in camelCase; columns are snake_case).
  */
 import { sql } from 'drizzle-orm';
-import { index, integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import {
+	index,
+	integer,
+	primaryKey,
+	real,
+	sqliteTable,
+	text,
+	uniqueIndex
+} from 'drizzle-orm/sqlite-core';
 
 const id = () => text('id').primaryKey();
 const now = () => sql`(unixepoch() * 1000)`;
@@ -79,6 +87,8 @@ export const verification = sqliteTable(
 );
 
 // ---------- App tables ----------
+
+export const ENTITLEMENT_STATUSES = ['active', 'refunded', 'expired', 'disputed'] as const;
 
 export const athleteProfile = sqliteTable('athlete_profile', {
 	userId: text('user_id')
@@ -197,12 +207,48 @@ export const entitlement = sqliteTable(
 		raceId: text('race_id').references(() => race.id, { onDelete: 'set null' }),
 		validUntil: integer('valid_until'),
 		stripeCheckoutSessionId: text('stripe_checkout_session_id').unique(),
-		status: text('status', { enum: ['active', 'refunded', 'expired'] })
-			.notNull()
-			.default('active'),
+		/** `disputed`: a chargeback is open or was lost (access ends; a won dispute reactivates). */
+		status: text('status', { enum: ENTITLEMENT_STATUSES }).notNull().default('active'),
+		/** Amount paid in the smallest currency unit (Stripe `amount_total`); null for dev checkouts. */
+		amountTotal: integer('amount_total'),
+		currency: text('currency'),
 		createdAt: integer('created_at').notNull()
 	},
 	(t) => [index('entitlement_user_id_idx').on(t.userId)]
+);
+
+/**
+ * What is left of a purchase after the buyer deleted their account: no user id, email or race,
+ * only what later refunds/disputes (matched by Checkout Session id) and tax records need.
+ */
+export const purchaseRecord = sqliteTable('purchase_record', {
+	stripeCheckoutSessionId: text('stripe_checkout_session_id').primaryKey(),
+	kind: text('kind', { enum: ['race_pass', 'season_pass'] }).notNull(),
+	amountTotal: integer('amount_total'),
+	currency: text('currency'),
+	status: text('status', { enum: ENTITLEMENT_STATUSES }).notNull(),
+	purchasedAt: integer('purchased_at').notNull(),
+	accountDeletedAt: integer('account_deleted_at').notNull()
+});
+
+/**
+ * Fixed-window counters for our own rate limits (login form) and Better Auth's `/api/auth/*`
+ * limiter (`customStorage`), shared by every isolate. Stale windows are deleted opportunistically.
+ */
+export const rateLimit = sqliteTable(
+	'rate_limit',
+	{
+		key: text('key').notNull(),
+		/** ms, start of the fixed window. */
+		windowStart: integer('window_start').notNull(),
+		count: integer('count').notNull().default(0),
+		/** ms, end of the window: rows past this are garbage. */
+		expiresAt: integer('expires_at').notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.key, t.windowStart] }),
+		index('rate_limit_expires_at_idx').on(t.expiresAt)
+	]
 );
 
 export const cheerLink = sqliteTable('cheer_link', {

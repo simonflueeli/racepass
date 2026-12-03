@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
-import { gotoApp, hydrated, saveFixtureRace, serviceWorkerControls } from './helpers';
+import { gotoApp, hydrated, saveFixtureRace, serviceWorkerControls, trackCsp } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -11,6 +11,8 @@ test('race day offline: plan, fuel and export open from the cache; sign-out clea
 	context
 }) => {
 	test.setTimeout(120_000);
+	// Service worker, manifest, cached pages (with their cached nonce) and the offline export: no CSP violations.
+	const csp = trackCsp(page);
 	const raceId = await saveFixtureRace(page, { name: NAME, emailPrefix: 'offline' });
 	expect((await page.request.post('/api/dev/grant', { data: { raceId } })).status()).toBe(200);
 	await serviceWorkerControls(page);
@@ -91,4 +93,5 @@ test('race day offline: plan, fuel and export open from the cache; sign-out clea
 	await expect(page.getByTestId('offline-fallback')).toBeVisible();
 	await expect(page.getByTestId('finish-time')).toHaveCount(0);
 	await context.setOffline(false);
+	csp.expectNone();
 });

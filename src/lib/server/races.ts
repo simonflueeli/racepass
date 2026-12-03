@@ -283,6 +283,8 @@ export async function patchRace(
 				version: prev.version + 1,
 				engineVersion: prediction.engineVersion || ENGINE_VERSION,
 				inputsJson: JSON.stringify(inputs),
+				// Forecast conditions stay in the inputs; keep the forecast they came from.
+				weatherJson: prev.weatherJson,
 				outputJson: JSON.stringify(prediction),
 				createdAt: now
 			})
@@ -345,6 +347,7 @@ export async function exportUserData(db: D1Db, files: R2Bucket, userId: string) 
 			name: t.user.name,
 			email: t.user.email,
 			emailVerified: t.user.emailVerified,
+			weatherEmails: t.user.weatherEmails,
 			createdAt: t.user.createdAt
 		})
 		.from(t.user)
@@ -359,7 +362,7 @@ export async function exportUserData(db: D1Db, files: R2Bucket, userId: string) 
 	const courseIds = courses.map((c) => c.id);
 	const some = <T>(ids: string[], q: (ids: string[]) => Promise<T[]>) =>
 		ids.length ? q(ids) : Promise.resolve([] as T[]);
-	const [aid, plans, cheer, results, weather] = await Promise.all([
+	const [aid, plans, cheer, results, weather, weatherEmails] = await Promise.all([
 		some(courseIds, (ids) =>
 			db.select().from(t.aidStation).where(inArray(t.aidStation.courseId, ids))
 		),
@@ -368,6 +371,9 @@ export async function exportUserData(db: D1Db, files: R2Bucket, userId: string) 
 		some(raceIds, (ids) => db.select().from(t.raceResult).where(inArray(t.raceResult.raceId, ids))),
 		some(raceIds, (ids) =>
 			db.select().from(t.weatherCheck).where(inArray(t.weatherCheck.raceId, ids))
+		),
+		some(raceIds, (ids) =>
+			db.select().from(t.weatherEmail).where(inArray(t.weatherEmail.raceId, ids))
 		)
 	]);
 	const entitlements = await db
@@ -395,6 +401,7 @@ export async function exportUserData(db: D1Db, files: R2Bucket, userId: string) 
 		cheerLinks: cheer,
 		raceResults: results,
 		calibration,
-		weatherChecks: weather
+		weatherChecks: weather,
+		weatherEmails
 	};
 }

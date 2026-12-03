@@ -24,7 +24,10 @@
 			"binding": "FILES",
 			"bucket_name": "racepass-files"
 		}
-	]
-	// Daily race-week weather refresh (enable in M6):
-	// "triggers": { "crons": ["0 5 * * *"] }
+	],
+	// Race-week weather (M6) every 6 hours. The `scheduled` handler is added to the generated
+	// worker by scripts/wrap-worker.mjs (part of `npm run build`); keep the cron string in sync
+	// with CRON_ROUTES there. Test locally: `npx wrangler dev --test-scheduled`, then
+	// GET /__scheduled?cron=0+*/6+*+*+*
+	"triggers": { "crons": ["0 */6 * * *"] }
 }

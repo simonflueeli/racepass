@@ -8,6 +8,13 @@
       "when": 1796234056579,
       "tag": "0000_lucky_rictor",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1796285885749,
+      "tag": "0001_m6_weather",
+      "breakpoints": true
     }
   ]
 }

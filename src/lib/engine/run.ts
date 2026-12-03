@@ -63,7 +63,7 @@ export function simulateRun(
 	cond: Conditions,
 	runCourse?: Course
 ): RunSim {
-	const heat = 1 + Math.max(0, cond.tempC - R.heatThresholdC) * R.heatPerDegC;
+	const heat = 1 + Math.max(0, (cond.runTempC ?? cond.tempC) - R.heatThresholdC) * R.heatPerDegC;
 	const base = thresholdSPerKm * R.paceFactor[cat] * heat;
 	const round = (m: number) => Math.round(m / R.blockRoundM) * R.blockRoundM;
 	const bounds = [0, ...R.blockFractions.map((f) => Math.min(runM, round(f * runM))), runM];

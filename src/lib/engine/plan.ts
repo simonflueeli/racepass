@@ -171,6 +171,7 @@ export function buildPlan(
 	const fuel = buildFuel({
 		cat: core.bikeCat,
 		athlete,
+		tempC: Math.max(core.cond.tempC, core.cond.runTempC ?? core.cond.tempC),
 		factor: core.factor,
 		baseFactor: core.baseFactor,
 		bikeStartS,

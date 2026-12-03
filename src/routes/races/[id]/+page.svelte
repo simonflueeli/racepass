@@ -9,6 +9,7 @@
 	import Cta from '#lib/components/app/Cta.svelte';
 	import LockedTeaser from '#lib/components/app/LockedTeaser.svelte';
 	import PredictionSummary from '#lib/components/app/PredictionSummary.svelte';
+	import WeatherCard from '#lib/components/plan/WeatherCard.svelte';
 	import { formatDate, formatKm, formatMeters } from '#lib/format.ts';
 	import { sparkPath } from '#lib/spark.ts';
 	import type { PageProps } from './$types';
@@ -95,6 +96,10 @@
 	</AppHeader>
 
 	<PredictionSummary prediction={data.prediction} {raceLine} />
+
+	{#if data.weather}
+		<WeatherCard view={data.weather} class="mx-4 mt-4" />
+	{/if}
 
 	{#if data.course}
 		<section class="mx-6 mt-5" aria-label="Course">

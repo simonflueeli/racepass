@@ -8,6 +8,7 @@ import { aidStationsFor, latestPlan, profileKey, readCourse } from '#lib/server/
 import { sampleElevation } from '#lib/spark.ts';
 import { freePrediction } from '#lib/server/plans.ts';
 import { loadCheerView } from '#lib/server/cheer.ts';
+import { loadWeatherView } from '#lib/server/weather/view.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const user = requireUserOrLogin(event);
@@ -19,6 +20,7 @@ export const load: PageServerLoad = async (event) => {
 	const runCourse = race.runCourseId
 		? await readCourse(getFiles(), profileKey(user.id, race.runCourseId))
 		: null;
+	const hasAccess = await hasRaceAccess(db, user.id, race.id);
 	return {
 		race: {
 			id: race.id,
@@ -27,7 +29,8 @@ export const load: PageServerLoad = async (event) => {
 			date: race.date ?? '',
 			startTime: race.startTime
 		},
-		hasAccess: await hasRaceAccess(db, user.id, race.id),
+		hasAccess,
+		weather: await loadWeatherView(db, race.id, hasAccess),
 		cheer: await loadCheerView(db, user, race.id, event.url.origin),
 		// Free fields only: the stored row may hold a full plan (never send it from here).
 		prediction: freePrediction(JSON.parse(plan.outputJson) as Prediction),

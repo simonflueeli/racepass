@@ -1,0 +1,63 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearOutbox, getOutbox, sendEmail } from './email';
+import { unsubscribeToken, unsubscribeUrl, verifyUnsubscribeToken } from './unsubscribe';
+
+describe('unsubscribe links', () => {
+	it('verify only for the right user and secret', async () => {
+		const t = await unsubscribeToken('s1', 'user-a');
+		expect(t).toMatch(/^[A-Za-z0-9_-]{43}$/);
+		expect(await verifyUnsubscribeToken('s1', 'user-a', t)).toBe(true);
+		expect(await verifyUnsubscribeToken('s1', 'user-b', t)).toBe(false);
+		expect(await verifyUnsubscribeToken('s2', 'user-a', t)).toBe(false);
+		expect(await verifyUnsubscribeToken('s1', 'user-a', '')).toBe(false);
+		expect(await verifyUnsubscribeToken('s1', '', t)).toBe(false);
+	});
+
+	it('builds the link on the site origin', async () => {
+		const url = new URL(await unsubscribeUrl('https://pacecard.app', 's1', 'user-a'));
+		expect(url.pathname).toBe('/unsubscribe');
+		expect(url.searchParams.get('u')).toBe('user-a');
+	});
+});
+
+describe('sendEmail (weather)', () => {
+	beforeEach(() => {
+		clearOutbox();
+		vi.spyOn(console, 'log').mockImplementation(() => {});
+	});
+
+	it('without Resend goes to the dev outbox with its kind', async () => {
+		const fetchFn = vi.fn();
+		await sendEmail(
+			{ to: 'a@example.com', subject: 'S', text: 'T', html: '<p>T</p>' },
+			{},
+			{ kind: 'weather', url: 'https://x/races/1' },
+			fetchFn
+		);
+		expect(fetchFn).not.toHaveBeenCalled();
+		expect(getOutbox()).toMatchObject([
+			{ to: 'a@example.com', kind: 'weather', subject: 'S', text: 'T', url: 'https://x/races/1' }
+		]);
+	});
+
+	it('with Resend posts the headers (List-Unsubscribe) and skips the outbox', async () => {
+		const fetchFn = vi.fn().mockResolvedValue(new Response('{}', { status: 200 }));
+		await sendEmail(
+			{
+				to: 'a@example.com',
+				subject: 'S',
+				text: 'T',
+				html: 'H',
+				headers: { 'List-Unsubscribe': '<https://x/u>' }
+			},
+			{ RESEND_API_KEY: 'k' },
+			{ kind: 'weather', url: 'u' },
+			fetchFn
+		);
+		const body = JSON.parse((fetchFn.mock.calls[0] as [string, RequestInit])[1].body as string) as {
+			headers: Record<string, string>;
+		};
+		expect(body.headers['List-Unsubscribe']).toBe('<https://x/u>');
+		expect(getOutbox()).toHaveLength(0);
+	});
+});

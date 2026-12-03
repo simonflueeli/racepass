@@ -90,6 +90,45 @@ describe('plan behaviour', () => {
 		expect(hot.t1S).toBe(180);
 	});
 
+	it('runTempC drives the run heat penalty; tempC alone covers the whole race (1.1.0)', () => {
+		const cool = buildPlan(mockupCourse(), mockupSetup, mockupAthlete);
+		const hotRun = buildPlan(
+			mockupCourse(),
+			{ ...mockupSetup, conditions: { tempC: 20, windMS: 0, windFromDeg: 0, runTempC: 30 } },
+			mockupAthlete
+		);
+		const allHot = buildPlan(
+			mockupCourse(),
+			{ ...mockupSetup, conditions: { tempC: 30, windMS: 0, windFromDeg: 0 } },
+			mockupAthlete
+		);
+		const bothHot = buildPlan(
+			mockupCourse(),
+			{ ...mockupSetup, conditions: { tempC: 30, windMS: 0, windFromDeg: 0, runTempC: 30 } },
+			mockupAthlete
+		);
+		// 10 °C above the threshold: +4% run pace.
+		expect(hotRun.runS / cool.runS).toBeCloseTo(1.04, 2);
+		expect(hotRun.bikeS).toBe(cool.bikeS);
+		expect(allHot.runS).toBe(hotRun.runS);
+		expect(bothHot.runS).toBe(allHot.runS);
+	});
+
+	it('heat raises the fluid rate up to the sweat rate and the cap (1.1.0)', () => {
+		const at = (tempC: number, runTempC?: number) =>
+			buildPlan(
+				mockupCourse(),
+				{ ...mockupSetup, conditions: { tempC, windMS: 0, windFromDeg: 0, runTempC } },
+				mockupAthlete
+			).fuel.fluidMlPerH;
+		expect(at(20)).toBe(700);
+		expect(at(15)).toBe(700);
+		// 0.9 L/h × 1.3 × 0.8 = 936 → capped at 800 ml/h.
+		expect(at(30)).toBe(800);
+		// The hotter leg counts.
+		expect(at(18, 30)).toBe(800);
+	});
+
 	it('a hilly run course is slower than a flat one', () => {
 		const flat = analyzeCourse(
 			parseGpx(makeLoopGpx({ name: 'Flat run', loopKm: 10.55, loops: 2, eleAt: () => 400 }))

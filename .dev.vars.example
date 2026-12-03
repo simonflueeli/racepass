@@ -25,6 +25,11 @@ STRIPE_WEBHOOK_SECRET=
 STRIPE_PRICE_RACE_PASS=
 STRIPE_PRICE_SEASON_PASS=
 
-# Local development and e2e ONLY. Exposes GET /api/dev/outbox and, without STRIPE_SECRET_KEY,
+# Race-week weather (MET Norway). Their terms require an identifying User-Agent with a contact
+# (site URL; never a personal email). Default: "Pacecard/1.0 https://<BETTER_AUTH_URL host>".
+WEATHER_USER_AGENT=
+
+# Local development and e2e ONLY. Exposes GET /api/dev/outbox, POST /api/dev/grant,
+# POST /api/dev/weather (weather cron with a fixture forecast) and, without STRIPE_SECRET_KEY,
 # the test checkout. Never set in production.
 ENABLE_DEV_OUTBOX=1

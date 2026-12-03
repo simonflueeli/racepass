@@ -3,6 +3,6 @@ import { ENGINE_VERSION } from './index';
 
 describe('engine', () => {
 	it('exposes a version', () => {
-		expect(ENGINE_VERSION).toBe('1.0.2');
+		expect(ENGINE_VERSION).toBe('1.1.0');
 	});
 });

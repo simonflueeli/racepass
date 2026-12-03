@@ -1,6 +1,6 @@
 # RacePass — Product & Technical Architecture
 
-As of 2026-12-02. Source of truth for collaboration: the Claude Doc
+As of 2026-12-03. Source of truth for collaboration: the Claude Doc
 https://claude.ai/artifact/LkvUc52ba5mJhVa3SfkS2z — this file is the repo copy for implementation.
 If the two disagree, update both.
 
@@ -56,7 +56,7 @@ Tier: Free, Pass (Race Pass or Season Pass), Account, Public (no login).
 | F9 | Exports | Pass | MVP | A4 sticker PDF at true mm size, lock-screen PNG, 2-page plan PDF; all on device |
 | F10 | Cheer link | Public | MVP | Clock times per spectator spot, .ics, share sheet, OG preview; owner can disable; planned times only |
 | F11 | My races | Account | MVP | Next race countdown; past races with review status |
-| F12 | Race-week weather | Pass | v1.1 | From 7 days out; wind per section + heat adjust targets; email on change; banner |
+| F12 | Race-week weather | Pass (card + finish delta: Account) | v1.1 | Done (M6): forecast card from 10 days out; from 7 days out wind + heat adjust targets, fluid and finish; email on first forecast and on material change; see "M6 · Race-week weather" |
 | F13 | Post-race review | Pass | v1.1 | .FIT upload; plan vs actual per leg; climbs vs cap; run pace per km + fade; 1–2 advice lines |
 | F14 | Personal calibration | Pass | v1.1 | Each review adjusts model factors; "learns from N races" |
 | F15 | Landing page | Public | MVP | Static, fast, sample plan, pricing, FAQ, legal pages |
@@ -115,7 +115,7 @@ Main flows:
 1. **Free prediction:** browser parses GPX, resamples, `POST /api/predict` with profile + inputs; nothing stored.
 2. **Save and buy:** magic-link sign in → draft (raw GPX + inputs) uploaded to R2/D1 → Stripe Checkout → webhook writes entitlement → Worker computes full plan, stores a plan version.
 3. **Race day:** plan, fuel and exports cached by the service worker, open offline; cheer page rendered by the Worker from the stored plan.
-4. **Race week:** cron fetches forecast for races 0–7 days out, recomputes with wind + heat, saves new plan version, emails if targets moved.
+4. **Race week:** cron (every 6 h) fetches the forecast for races up to 10 days out, from 7 days out recomputes with wind + heat, saves a new plan version, emails on the first forecast and when the plan moved materially (details: M6 section).
 5. **After race:** browser decodes .FIT, sends per-leg/climb/km summary; Worker writes review and updates calibration.
 
 ## Technology stack and costs
@@ -131,7 +131,7 @@ Prices approximate from memory — verify before launch.
 | Hosting/API | Cloudflare Workers (assets + SSR + API in one Worker) | Free tier allows commercial use | Free → $5/mo Workers Paid at launch |
 | Database | Cloudflare D1 + Drizzle ORM | Relational, typed migrations, zero ops | Included |
 | Files | Cloudflare R2 | GPX, course JSON, opt-in .FIT; no egress fees | 10 GB free |
-| Jobs | Cloudflare Cron Triggers | Daily weather refresh | Included |
+| Jobs | Cloudflare Cron Triggers | Race-week weather every 6 h | Included |
 | Auth | Better Auth | See above | Free |
 | Email | Resend | Magic links, weather updates | Free ≈ 3,000/month |
 | Payments | Stripe Checkout + Stripe Tax | Hosted checkout (cards, Apple/Google Pay, TWINT), receipts, refunds, webhooks; Stripe Tax computes VAT | ≈ 1.5–3% + €0.25 per sale + ≈ 0.5% Stripe Tax |
@@ -151,11 +151,11 @@ Alternatives rejected: Next.js on Vercel + Supabase (Vercel Hobby excludes comme
 
 ## Data model and API
 
-Fourteen D1 tables (four from Better Auth). Bulky files in R2 by key. Plans stored as versioned JSON.
+Sixteen D1 tables (four from Better Auth). Bulky files in R2 by key. Plans stored as versioned JSON.
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| user, session, account, verification | Better Auth | Email, name, Google link, magic-link tokens |
+| user, session, account, verification | Better Auth | Email, name, Google link, magic-link tokens; `user.weather_emails` (default on) |
 | athlete_profile | user_id, swim_pace_s_per_100m, ftp_w, position, run_threshold_s_per_km, weight_kg, sweat_l_per_h, salty, updated_at | Prefills next race |
 | course | id, user_id, sport (bike/run), r2_gpx_key, r2_profile_key, distance_m, gain_m, loops, start_lat, start_lon, bbox | Profile JSON = resampled points + sections |
 | aid_station | id, course_id, km, label, source (gpx/user) | Editable |
@@ -165,7 +165,9 @@ Fourteen D1 tables (four from Better Auth). Bulky files in R2 by key. Plans stor
 | cheer_link | slug, race_id, enabled, athlete_display_name, created_at | Public read |
 | race_result | id, race_id, source (fit), legs_json, climbs_json, run_km_json, imported_at | Summary only |
 | calibration | user_id, bike_factor, run_fade_factor, swim_factor, races_count, updated_at | Updated per review |
-| weather_check | race_id, fetched_at, forecast_json, changed_targets | Audit |
+| weather_check | race_id, fetched_at, forecast_json, changed_targets, conditions_json, plan_version, delta_json | One row per run and race: forecast points around the race, derived race weather, delta vs. no forecast; drives the weather card |
+| weather_forecast | location_key (lat,lon at 4 decimals), fetched_at, expires_at, last_modified, forecast_json | MET cache per location (Expires / If-Modified-Since) |
+| weather_email | race_id, kind (forecast/change), day, plan_version, sent_at | Unique (race_id, day) = max one weather email per race per UTC day; plan_version = baseline for the next change check |
 
 Paid access rule: full plan only if an active entitlement for that race_id exists, or a season pass with `valid_until` in the future; otherwise the server returns only the prediction fields.
 
@@ -182,7 +184,9 @@ Paid access rule: full plan only if an active entitlement for that race_id exist
 | GET /c/:slug, /c/:slug.ics, /c/:slug/og.png | Public | Cheer page, calendar, preview image |
 | POST /api/races/:id/result | Owner, entitled | .FIT summary → review + calibration |
 | GET /api/me/export, DELETE /api/me | User | GDPR export and deletion |
-| Cron daily 05:00 UTC | System | Races 0–7 days out: forecast, recompute, email |
+| Cron `0 */6 * * *` → POST /api/cron/weather | System (in-isolate token) | Races ≤ 10 days out: forecast; ≤ 7 days: recompute, email |
+| GET/POST /unsubscribe?u=&t= | Signed link | Weather emails off (HMAC token, POST to confirm) |
+| POST /api/dev/weather | Dev gate + owner | Runs the weather job now for one race with a fixture forecast (e2e) |
 
 ## Security, privacy, performance, operations
 
@@ -227,7 +231,7 @@ racepass/
 5. **M4 · Payments + full plan:** Stripe Checkout/webhook, entitlements, paywall, plan, fuel, desktop. Gate: real €19 purchase unlocks on a second device.
 6. **M5 · Exports + cheer link:** sticker PDF, plan PDF, lock-screen PNG, cheer page, .ics, OG image, PWA offline.
 7. **Launch:** legal pages (drafts written, lawyer review open), export/deletion, security headers and error logging (done; Sentry optional), Workers Paid.
-8. **M6 · Weather (v1.1).**
+8. **M6 · Weather (v1.1).** Done, see below.
 9. **M7 · Review + calibration (v1.1).**
 
 First tasks:
@@ -238,6 +242,61 @@ First tasks:
 - [ ] Get a real bike course GPX (ideally Rapperswil-Jona) as first engine fixture
 - [ ] Write engine types (Course, Section, AthleteInputs, Plan) and GPX parser with tests
 - [ ] Open Stripe (with Stripe Tax) and Resend accounts; clarify VAT registration (Swiss VAT, EU non-Union OSS) with an accountant
+
+## M6 · Race-week weather (done)
+
+- **Source:** MET Norway Locationforecast 2.0 `compact` (`src/lib/server/weather/met.ts`), free, no
+  key, CC BY 4.0 (credit "MET Norway" on the card and in emails). Terms honoured: identifying
+  User-Agent (`WEATHER_USER_AGENT`, default `Pacecard/1.0 https://<BETTER_AUTH_URL host>`, never a
+  personal email), coordinates rounded to 4 decimals, one cache row per location
+  (`weather_forecast`) reused until `Expires` (30 min without it), `If-Modified-Since` with the
+  stored `Last-Modified` (304 keeps the cache), 203 logged as deprecated but used, 429 stops all
+  requests for the rest of the run, 5xx/network errors fall back to the stale cache. Compact has no
+  precipitation probability: rain is shown as mm; probability is used when present (`complete`).
+- **Schedule:** Cron Trigger `0 */6 * * *` in `wrangler.jsonc`. adapter-cloudflare 8 only emits a
+  `fetch` handler and SvelteKit has no hook for other Worker handlers, so `npm run build` runs
+  `scripts/wrap-worker.mjs` after `vite build`: it renames the generated
+  `.svelte-kit/cloudflare/_worker.js` to `_sveltekit.js` (added to `.assetsignore`) and writes a
+  new `_worker.js` that re-exports `fetch` and adds `scheduled`. `scheduled` sends
+  `POST /api/cron/weather` through the SvelteKit fetch handler in the same isolate, so the job runs
+  with the normal app code and bindings. It is authorised by a random one-time token put into
+  `globalThis.__pacecardCronTokens` and sent as `x-pacecard-cron` (`src/lib/server/cron.ts`);
+  outside requests cannot know a live token and get 404 (no shared secret to manage). The request
+  is same-origin JSON so SvelteKit's CSRF check passes. Deploy must use `npm run build` (CI does);
+  a bare `vite build` deploys without the cron handler. Local test: `npm run build`, then
+  `npx wrangler dev .svelte-kit/cloudflare/_worker.js --test-scheduled` and
+  `GET /__scheduled?cron=0+*/6+*+*+*`.
+- **Job** (`src/lib/server/weather/job.ts`): active races whose local start
+  (`zonedTimeToUtc(date, start_time, race.timezone)`, DST-aware) is 0–10 days ahead; forecast for
+  the bike course start; race window from the latest plan's leg splits; per leg mean temperature
+  (10-min samples, linear interpolation), bike wind as mean speed + vector-mean direction, rain
+  over the window (`window.ts`). Null until MET covers the whole race (~9.5 days). Each run writes
+  a `weather_check` row.
+  - 7–10 days out: "early outlook" card only.
+  - ≤ 7 days: engine conditions `{ tempC: bike, windMS, windFromDeg, runTempC: run }`. When they
+    moved (≥ 1 °C, ≥ 1 m/s, ≥ 30° in wind) a new plan version is stored with the conditions in
+    `inputs_json.setup.conditions` and the race weather in `weather_json`. With access the
+    version holds the full plan (served as is by `getFullPlan`), without it the free prediction.
+    Later versions (aid-station/start-time edits, engine bumps) copy inputs, so the forecast
+    stays applied; `getFullPlan` rebuilds a full plan from those inputs when the latest version is
+    a free prediction (the aid-station invalidation scheme).
+  - Delta shown: finish (all), fluid and carbs per hour (paid) vs. the same plan without forecast.
+- **Engine 1.1.0** (weather enters only via `RaceSetup.conditions`): optional
+  `Conditions.runTempC` (run heat penalty; defaults to `tempC`), and fluid grows with heat (sweat
+  +3%/°C above 20 °C on the hotter leg) but never above the entered sweat rate or 800 ml/h.
+  Outputs at default conditions are unchanged.
+- **Emails** (`weather/email.ts`, Resend or dev outbox `kind=weather`): first forecast once ≤ 7
+  days out; then "plan changed" when, against the plan version of the last weather email, the
+  finish moved ≥ 3 min or (paid) fluid ≥ 100 ml/h. Claimed in `weather_email` before sending
+  (unique race + UTC day, slot freed if the send fails). Free emails carry the finish delta only.
+  Signed unsubscribe link (`/unsubscribe`, HMAC of the user id with BETTER_AUTH_SECRET, POST to
+  confirm) plus `List-Unsubscribe`; toggle on `/account` (`user.weather_emails`).
+- **UI:** `WeatherCard.svelte` on the race page (under the prediction) and the plan page (the
+  former weather slot; desktop above the table). Paid: "Updated for forecast: 24 °C, 15 km/h from
+  SW" + finish/fluid/carbs delta; free: forecast + finish delta + Race Pass line.
+- **Testing:** `POST /api/dev/weather { raceId, fixture: 'hot-windy' | 'mild' }` (dev gate, owner)
+  runs the job for one race with a synthetic MET response (`weather/fixtures.ts`); unit tests
+  inject `fetch` (no network anywhere in tests).
 
 ## Open questions and risks
 

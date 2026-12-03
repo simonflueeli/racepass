@@ -100,6 +100,8 @@ export interface Conditions {
 	/** Wind speed in m/s and the direction it blows FROM, degrees. */
 	windMS: number;
 	windFromDeg: number;
+	/** Air temperature during the run, °C. Defaults to `tempC` (which then covers the whole race). */
+	runTempC?: number;
 }
 
 export interface RaceSetup {

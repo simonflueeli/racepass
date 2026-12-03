@@ -57,7 +57,13 @@ verification) and `src/lib/server/payments.ts` (checkout, fulfilment, refunds).
   404 race not owned, 409 already has access, 503 when payments are not configured.
 - `POST /api/webhooks/stripe`: signature-verified; `checkout.session.completed` and
   `checkout.session.async_payment_succeeded` fulfil, `checkout.session.async_payment_failed` is a
-  no-op, `charge.refunded` (full refunds) marks the entitlement `refunded`. Unknown types → 200.
+  no-op, `charge.refunded` (full refunds) marks the entitlement `refunded`,
+  `charge.dispute.created` marks it `disputed` (access ends), `charge.dispute.closed` with status
+  `won` reactivates a disputed one (lost: stays `disputed`). Unknown types → 200.
+- Account deletion keeps an anonymised `purchase_record` per paid session (session id, kind,
+  amount, currency, date, status; no user, email or race) so later refunds/disputes still match
+  and for VAT records. A Race Pass whose race was deleted stays on `/account` as "Race Pass (race
+  deleted)".
 - `/pass/success?session_id=` fulfils right away by retrieving the session server-side (no wait for
   the webhook); async methods show "Payment processing" and poll `GET /api/pass/status?session_id=`.
   `GET /api/pass/status?race=` answers `{hasAccess}`.
@@ -83,7 +89,8 @@ is always 404.
 4. **Webhook** (Dashboard → Developers → Webhooks → Add endpoint):
    `https://<your-domain>/api/webhooks/stripe`, events `checkout.session.completed`,
    `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
-   `charge.refunded`. Copy the signing secret (`whsec_…`).
+   `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed`. Copy the signing secret
+   (`whsec_…`).
 5. **Secrets** (production):
    ```sh
    npx wrangler secret put STRIPE_SECRET_KEY        # sk_live_…

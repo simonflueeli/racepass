@@ -373,3 +373,143 @@ describe('review page data + calibration', () => {
 		expect(await db.select().from(t.raceResult)).toHaveLength(0);
 	});
 });
+
+describe('after the Race Pass ended (lapsed owner)', () => {
+	const fileReq = (method: string, body?: Uint8Array) =>
+		new Request(`${url}/file`, {
+			method,
+			headers: { 'content-type': 'application/octet-stream' },
+			body: body as unknown as BodyInit
+		});
+
+	beforeEach(async () => {
+		await grant();
+		await reviewRoute.PUT(ev(putReview()));
+		await fileRoute.PUT(ev(fileReq('PUT', fitBytes)));
+		await db.update(t.entitlement).set({ status: 'refunded' });
+	});
+
+	it('can still read, download and delete their own data, but not create or change it', async () => {
+		const got = await reviewRoute.GET(ev(new Request(url)));
+		expect(got.status).toBe(200);
+		expect(await got.json()).toMatchObject({ fileName: 'race.fit', hasFile: true });
+		expect(await status(fileRoute.GET(ev(new Request(`${url}/file`))))).toBe(200);
+
+		expect(await status(reviewRoute.PUT(ev(putReview())))).toBe(403);
+		expect(await status(fileRoute.PUT(ev(fileReq('PUT', fitBytes))))).toBe(403);
+		expect(await status(reviewRoute.PATCH(ev(jsonReq('PATCH', { fuel: {} }))))).toBe(403);
+
+		const page = await loadReviewPage(db, files as never, 'u1', 'r1');
+		expect(page).toMatchObject({ locked: true, saved: { hasFile: true, fileName: 'race.fit' } });
+
+		expect(await status(fileRoute.DELETE(ev(fileReq('DELETE'))))).toBe(200);
+		expect(files.objects.has(fitKey('u1', 'r1'))).toBe(false);
+		expect(await status(reviewRoute.DELETE(ev(new Request(url, { method: 'DELETE' }))))).toBe(200);
+		expect(await db.select().from(t.raceResult)).toHaveLength(0);
+		expect(await status(reviewRoute.GET(ev(new Request(url))))).toBe(404);
+	});
+
+	it('stays owner-only: another user gets 404 for every method', async () => {
+		const other = (r: Request) =>
+			({
+				request: r,
+				url: new URL(r.url),
+				locals: { user: { ...user, id: 'u2' }, session: null },
+				params: { id: 'r1' }
+			}) as never;
+		expect(await status(reviewRoute.GET(other(new Request(url))))).toBe(404);
+		expect(await status(reviewRoute.DELETE(other(new Request(url, { method: 'DELETE' }))))).toBe(
+			404
+		);
+		expect(await status(fileRoute.GET(other(new Request(`${url}/file`))))).toBe(404);
+		expect(await status(fileRoute.DELETE(other(fileReq('DELETE'))))).toBe(404);
+		expect(await db.select().from(t.raceResult)).toHaveLength(1);
+	});
+});
+
+describe('account deletion', () => {
+	beforeEach(async () => {
+		await db.insert(t.entitlement).values([
+			{
+				id: 'e1',
+				userId: 'u1',
+				kind: 'race_pass',
+				raceId: 'r1',
+				stripeCheckoutSessionId: 'cs_test_paid',
+				status: 'active',
+				amountTotal: 1900,
+				currency: 'eur',
+				createdAt: 123
+			},
+			{
+				id: 'e2',
+				userId: 'u2',
+				kind: 'season_pass',
+				stripeCheckoutSessionId: 'cs_test_other',
+				status: 'active',
+				createdAt: 5
+			}
+		]);
+		await db.insert(t.verification).values([
+			{
+				id: 'v1',
+				identifier: 'magic-token-1',
+				value: JSON.stringify({ type: 'magic-link', email: 'U1@example.com' }),
+				expiresAt: new Date(Date.now() + 60_000)
+			},
+			{
+				id: 'v2',
+				identifier: 'magic-token-2',
+				value: JSON.stringify({ type: 'magic-link', email: 'u2@example.com' }),
+				expiresAt: new Date(Date.now() + 60_000)
+			},
+			{ id: 'v3', identifier: 'not-json', value: 'plain', expiresAt: new Date(0) }
+		]);
+		await files.put('users/u1/courses/x.gpx', '<gpx/>');
+		await files.put('users/u2/courses/y.gpx', '<gpx/>');
+	});
+
+	it('removes rows and files, keeps an anonymised purchase record, removes pending magic links', async () => {
+		await deleteAccountData(db as never, files as never, 'u1');
+		expect(await db.select().from(t.user).where(eq(t.user.id, 'u1'))).toHaveLength(0);
+		expect(await db.select().from(t.entitlement)).toHaveLength(1);
+		expect(await db.select().from(t.purchaseRecord)).toEqual([
+			{
+				stripeCheckoutSessionId: 'cs_test_paid',
+				kind: 'race_pass',
+				amountTotal: 1900,
+				currency: 'eur',
+				status: 'active',
+				purchasedAt: 123,
+				accountDeletedAt: expect.any(Number) as number
+			}
+		]);
+		expect((await db.select().from(t.verification)).map((v) => v.id).sort()).toEqual(['v2', 'v3']);
+		expect(files.objects.has('users/u1/courses/x.gpx')).toBe(false);
+		expect(files.objects.has('users/u2/courses/y.gpx')).toBe(true);
+	});
+
+	it('a later refund still matches the anonymised record', async () => {
+		const { markSessionRefunded } = await import('./payments');
+		await deleteAccountData(db as never, files as never, 'u1');
+		expect(await markSessionRefunded(db, 'cs_test_paid')).toBe(1);
+		expect((await db.select().from(t.purchaseRecord))[0].status).toBe('refunded');
+	});
+
+	it('deletes D1 rows first: an R2 failure is logged without PII and does not undo it', async () => {
+		const logged: string[] = [];
+		vi.spyOn(console, 'error').mockImplementation((m: string) => void logged.push(m));
+		files.list = () => Promise.reject(new Error('R2 down for u1@example.com'));
+		await deleteAccountData(db as never, files as never, 'u1');
+		expect(await db.select().from(t.user).where(eq(t.user.id, 'u1'))).toHaveLength(0);
+		expect(logged.join('\n')).toContain('account_files_delete_failed');
+		expect(logged.join('\n')).not.toContain('u1@example.com');
+	});
+
+	it('a D1 failure leaves files untouched', async () => {
+		(db as unknown as { batch: () => Promise<never> }).batch = () =>
+			Promise.reject(new Error('D1 down'));
+		await expect(deleteAccountData(db as never, files as never, 'u1')).rejects.toThrow('D1 down');
+		expect(files.objects.has('users/u1/courses/x.gpx')).toBe(true);
+	});
+});

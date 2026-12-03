@@ -1,6 +1,8 @@
 /**
- * Post-race review + calibration (M7). Paid feature: every entry point checks the owner (404),
- * `hasRaceAccess` (403) and that race day has come (409). Only the derived summary is stored; the
+ * Post-race review + calibration (M7). Paid feature: creating or changing a review checks the
+ * owner (404), `hasRaceAccess` (403) and that race day has come (409). Reading, downloading and
+ * deleting what was already stored is the owner's own data and needs only the owner check, so it
+ * keeps working after the access ended (refund, dispute, expired pass). Only the derived summary is stored; the
  * original .FIT file only when the user opted in (R2, `fitKey`).
  */
 import { error } from '@sveltejs/kit';
@@ -40,6 +42,11 @@ export async function requireReviewAccess(db: Db, userId: string, raceId: string
 	if (!(await hasRaceAccess(db, userId, race.id))) error(403, 'Race Pass required');
 	if (!reviewOpen(race, now)) error(409, 'The review opens after race day');
 	return race;
+}
+
+/** Owner only (404): reading/deleting stored review data never needs an active pass. */
+export function requireReviewOwner(db: Db, userId: string, raceId: string) {
+	return getOwnedRace(db, userId, raceId);
 }
 
 export async function getResult(db: Db, raceId: string): Promise<ResultRow | undefined> {
@@ -189,8 +196,16 @@ export interface ReviewView {
 	appliedAt: number | null;
 }
 
+/** What a user without access still has stored (so they can download or delete it). */
+export interface SavedReview {
+	source: 'fit' | 'manual';
+	fileName: string | null;
+	hasFile: boolean;
+	importedAt: number;
+}
+
 export type ReviewPageData =
-	| (LockedPlanData & { open: boolean })
+	| (LockedPlanData & { open: boolean; saved: SavedReview | null })
 	| (Omit<FullPlanData, 'course'> & {
 			open: boolean;
 			runM: number;
@@ -209,7 +224,18 @@ export async function loadReviewPage(
 	const data = await getFullPlan(db, files, userId, raceId);
 	const race = await getOwnedRace(db, userId, raceId);
 	const open = reviewOpen(race, now);
-	if (data.locked) return { ...data, open };
+	if (data.locked) {
+		const row = await getResult(db, race.id);
+		const saved: SavedReview | null = row
+			? {
+					source: row.source,
+					fileName: row.fileName,
+					hasFile: Boolean(row.r2FitKey),
+					importedAt: row.importedAt
+				}
+			: null;
+		return { ...data, open, saved };
+	}
 	const { course: _course, ...rest } = data;
 	void _course;
 	const row = open ? await getResult(db, race.id) : undefined;

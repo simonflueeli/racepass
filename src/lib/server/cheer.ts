@@ -44,14 +44,17 @@ export function slugifyName(name: string): string {
 	return folded.slice(0, MAX_SLUG_NAME) || 'athlete';
 }
 
-/** Four random lowercase alphanumerics from crypto.getRandomValues (rejection sampling, no bias). */
-export function randomSuffix(): string {
+/** Random part of new cheer slugs. Older 4-character slugs keep working (lookup is by full slug). */
+export const SLUG_SUFFIX_LENGTH = 8;
+
+/** Random lowercase alphanumerics from crypto.getRandomValues (rejection sampling, no bias). */
+export function randomSuffix(length: number = SLUG_SUFFIX_LENGTH): string {
 	let out = '';
-	const buf = new Uint8Array(8);
-	while (out.length < 4) {
+	const buf = new Uint8Array(16);
+	while (out.length < length) {
 		crypto.getRandomValues(buf);
 		for (const b of buf) {
-			if (b < 252 && out.length < 4) out += ALPHABET[b % 36];
+			if (b < 252 && out.length < length) out += ALPHABET[b % 36];
 		}
 	}
 	return out;
@@ -83,7 +86,7 @@ export async function setCheerLink(
 	raceId: string,
 	enabled: boolean,
 	displayName?: string,
-	suffix: () => string = randomSuffix
+	suffix: () => string = () => randomSuffix()
 ): Promise<CheerState | null> {
 	const existing = await db.select().from(t.cheerLink).where(eq(t.cheerLink.raceId, raceId)).get();
 	const name = firstName(displayName ?? '') || existing?.athleteDisplayName;

@@ -8,11 +8,12 @@
 import { error } from '@sveltejs/kit';
 import { and, eq } from 'drizzle-orm';
 import type { Db } from './db/index';
-import { entitlement, race, user } from './db/schema';
+import { entitlement, purchaseRecord, race, user } from './db/schema';
 import { activeSeasonPassUntil, hasRaceAccess } from './entitlements';
 import { getOwnedRace } from './guards';
 import { isDevToolsEnabled } from './devtools';
 import { verifyWebhookEvent, type Stripe, type StripeApi, type StripeEnv } from './stripe';
+import { logEvent } from '#lib/error-log.ts';
 
 export type PassKind = 'race_pass' | 'season_pass';
 export const PASS_KINDS: readonly PassKind[] = ['race_pass', 'season_pass'];
@@ -29,6 +30,9 @@ export interface CheckoutSessionLike {
 	payment_status: string;
 	client_reference_id?: string | null;
 	metadata?: Record<string, string> | null;
+	/** Smallest currency unit; kept for refunds/disputes and tax records. */
+	amount_total?: number | null;
+	currency?: string | null;
 }
 
 export type EntitlementRow = typeof entitlement.$inferSelect;
@@ -64,12 +68,12 @@ export async function fulfillCheckoutSession(
 	const userId = meta.userId;
 	const kind = meta.kind;
 	if (!userId || !isPassKind(kind)) {
-		console.error(`[payments] session ${session.id} has no valid metadata; not fulfilled`);
+		logEvent('error', 'payment_invalid_metadata', { session: session.id });
 		return { status: 'invalid', reason: 'metadata' };
 	}
 	const owner = await db.select({ id: user.id }).from(user).where(eq(user.id, userId)).get();
 	if (!owner) {
-		console.error(`[payments] session ${session.id}: user ${userId} no longer exists`);
+		logEvent('error', 'payment_user_gone', { session: session.id });
 		return { status: 'invalid', reason: 'user' };
 	}
 
@@ -86,9 +90,12 @@ export async function fulfillCheckoutSession(
 			: undefined;
 		if (owned) raceId = owned.id;
 		else
-			console.warn(
-				`[payments] session ${session.id}: race ${wanted ?? '(none)'} is not owned by ${userId}; recording the Race Pass without a race`
-			);
+			// Paid, so still recorded: /account lists it as "Race Pass (race deleted)" and support can
+			// move it to another race.
+			logEvent('warn', 'race_pass_without_race', {
+				session: session.id,
+				reason: wanted ? 'race_missing' : 'no_race'
+			});
 	} else {
 		const current = await activeSeasonPassUntil(db, userId, now);
 		validUntil = Math.max(now, current ?? 0) + SEASON_PASS_MS;
@@ -104,6 +111,8 @@ export async function fulfillCheckoutSession(
 			validUntil,
 			stripeCheckoutSessionId: session.id,
 			status: 'active',
+			amountTotal: session.amount_total ?? null,
+			currency: session.currency ?? null,
 			createdAt: now
 		})
 		.onConflictDoNothing({ target: entitlement.stripeCheckoutSessionId })
@@ -115,14 +124,65 @@ export async function fulfillCheckoutSession(
 	return { status: 'fulfilled', created: false, entitlement: row };
 }
 
-/** Marks the entitlement bought with this Checkout Session as refunded. Returns rows changed. */
-export async function markSessionRefunded(db: Db, sessionId: string): Promise<number> {
+type EntitlementStatus = EntitlementRow['status'];
+
+/**
+ * Sets the status of the purchase made with this Checkout Session: the entitlement and, when the
+ * buyer deleted their account, the anonymised purchase record. `onlyFrom` restricts the change to
+ * rows currently in that status. Returns rows changed.
+ */
+async function setSessionStatus(
+	db: Db,
+	sessionId: string,
+	status: EntitlementStatus,
+	onlyFrom?: EntitlementStatus
+): Promise<number> {
 	const rows = await db
 		.update(entitlement)
-		.set({ status: 'refunded' })
-		.where(eq(entitlement.stripeCheckoutSessionId, sessionId))
+		.set({ status })
+		.where(
+			and(
+				eq(entitlement.stripeCheckoutSessionId, sessionId),
+				onlyFrom ? eq(entitlement.status, onlyFrom) : undefined
+			)
+		)
 		.returning({ id: entitlement.id });
-	return rows.length;
+	const records = await db
+		.update(purchaseRecord)
+		.set({ status })
+		.where(
+			and(
+				eq(purchaseRecord.stripeCheckoutSessionId, sessionId),
+				onlyFrom ? eq(purchaseRecord.status, onlyFrom) : undefined
+			)
+		)
+		.returning({ id: purchaseRecord.stripeCheckoutSessionId });
+	return rows.length + records.length;
+}
+
+/** Marks the entitlement bought with this Checkout Session as refunded. Returns rows changed. */
+export function markSessionRefunded(db: Db, sessionId: string): Promise<number> {
+	return setSessionStatus(db, sessionId, 'refunded');
+}
+
+/** A chargeback was opened: access ends while it is open (and for good if it is lost). */
+export function markSessionDisputed(db: Db, sessionId: string): Promise<number> {
+	return setSessionStatus(db, sessionId, 'disputed', 'active');
+}
+
+/** A dispute was won: the disputed entitlement is active again (refunded ones stay refunded). */
+export function markSessionDisputeWon(db: Db, sessionId: string): Promise<number> {
+	return setSessionStatus(db, sessionId, 'active', 'disputed');
+}
+
+const paymentIntentId = (pi: string | { id: string } | null | undefined) =>
+	typeof pi === 'string' ? pi : pi?.id;
+
+/** Checkout Sessions of a PaymentIntent (one in practice). */
+async function sessionsFor(stripe: StripeApi | null, pi: string): Promise<string[]> {
+	if (!stripe) throw new Error('STRIPE_SECRET_KEY is required to process refunds and disputes');
+	const sessions = await stripe.checkout.sessions.list({ payment_intent: pi, limit: 1 });
+	return sessions.data.map((s) => s.id);
 }
 
 /** Applies one verified Stripe event. Unknown types are ignored. Safe to repeat. */
@@ -142,16 +202,28 @@ export async function handleStripeEvent(
 		case 'charge.refunded': {
 			const charge = event.data.object;
 			if (!charge.refunded) return 'partial_refund_ignored';
-			const pi =
-				typeof charge.payment_intent === 'string'
-					? charge.payment_intent
-					: charge.payment_intent?.id;
+			const pi = paymentIntentId(charge.payment_intent);
 			if (!pi) return 'no_payment_intent';
-			if (!stripe) throw new Error('STRIPE_SECRET_KEY is required to process refunds');
-			const sessions = await stripe.checkout.sessions.list({ payment_intent: pi, limit: 1 });
 			let n = 0;
-			for (const s of sessions.data) n += await markSessionRefunded(db, s.id);
+			for (const id of await sessionsFor(stripe, pi)) n += await markSessionRefunded(db, id);
 			return n ? 'refunded' : 'refund_unmatched';
+		}
+		case 'charge.dispute.created': {
+			const pi = paymentIntentId(event.data.object.payment_intent);
+			if (!pi) return 'no_payment_intent';
+			let n = 0;
+			for (const id of await sessionsFor(stripe, pi)) n += await markSessionDisputed(db, id);
+			return n ? 'disputed' : 'dispute_unmatched';
+		}
+		case 'charge.dispute.closed': {
+			const dispute = event.data.object;
+			// Lost (or warning_closed): stays `disputed`, access does not come back.
+			if (dispute.status !== 'won') return 'dispute_closed';
+			const pi = paymentIntentId(dispute.payment_intent);
+			if (!pi) return 'no_payment_intent';
+			let n = 0;
+			for (const id of await sessionsFor(stripe, pi)) n += await markSessionDisputeWon(db, id);
+			return n ? 'dispute_won' : 'dispute_unmatched';
 		}
 		default:
 			return 'unhandled';
@@ -175,7 +247,7 @@ export async function handleStripeWebhook(
 		if (!signature) throw new Error('missing Stripe-Signature');
 		event = await verifyWebhookEvent(payload, signature, secret);
 	} catch (e) {
-		console.warn('[payments] webhook signature check failed', e instanceof Error ? e.message : e);
+		logEvent('warn', 'stripe_webhook_bad_signature', {}, e);
 		return jsonResponse({ message: 'Invalid signature' }, 400);
 	}
 	// Errors propagate (500) so Stripe retries; fulfilment is idempotent.

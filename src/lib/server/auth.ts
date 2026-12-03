@@ -13,7 +13,8 @@ import { getDb } from './db/index';
 import * as schema from './db/schema';
 import { getEnv } from './bindings';
 import { sendMagicLink } from './email';
-import { isDevToolsEnabled } from './devtools';
+import { isDevToolsEnabled, missingAuthConfig } from './devtools';
+import { betterAuthRateLimitStorage } from './rate-limit';
 
 export const SESSION_MAX_AGE_S = 60 * 60 * 24 * 30;
 export const MAGIC_LINK_TTL_S = 15 * 60;
@@ -32,8 +33,11 @@ export function authSecret(env: Pick<Env, 'BETTER_AUTH_SECRET'> | undefined = ge
 
 export function createAuth(origin: string) {
 	const env = getEnv();
+	const missing = missingAuthConfig(env, dev);
+	if (missing.length) throw new Error(`Auth is misconfigured: ${missing.join(', ')} not set`);
 	const secret = authSecret(env);
 	const baseURL = env?.BETTER_AUTH_URL || origin;
+	const db = getDb();
 	const secure = baseURL.startsWith('https://');
 
 	return betterAuth({
@@ -41,7 +45,7 @@ export function createAuth(origin: string) {
 		baseURL,
 		secret,
 		trustedOrigins: [new URL(baseURL).origin],
-		database: drizzleAdapter(getDb(), { provider: 'sqlite', schema }),
+		database: drizzleAdapter(db, { provider: 'sqlite', schema }),
 		user: {
 			additionalFields: {
 				isAdmin: { type: 'boolean', defaultValue: false, input: false }
@@ -52,9 +56,13 @@ export function createAuth(origin: string) {
 			// Rolling: the expiry is pushed out when the session is used and older than a day.
 			updateAge: 60 * 60 * 24
 		},
-		// Better Auth's limiter is on in production (magic-link verify: 5/min per IP). The e2e server
-		// (dev gate open) turns it off: all parallel test workers share one IP against one server.
-		rateLimit: { enabled: !isDevToolsEnabled(dev, env) },
+		// Better Auth's limiter is on in production (magic-link verify: 5/min per IP), counted in D1
+		// (`rate_limit`) so every isolate shares the limits. The e2e server (dev gate open) turns it
+		// off: all parallel test workers share one IP against one server.
+		rateLimit: {
+			enabled: !isDevToolsEnabled(dev, env),
+			customStorage: betterAuthRateLimitStorage(db)
+		},
 		advanced: {
 			// Behind Cloudflare the client IP is cf-connecting-ip; without it every visitor would
 			// share one rate-limit bucket.
@@ -74,7 +82,7 @@ export function createAuth(origin: string) {
 			magicLink({
 				expiresIn: MAGIC_LINK_TTL_S,
 				sendMagicLink: async ({ email, url }) => {
-					await sendMagicLink(email, url, env);
+					await sendMagicLink(email, url, env, { isDev: dev });
 				}
 			}),
 			sveltekitCookies(getRequestEvent)

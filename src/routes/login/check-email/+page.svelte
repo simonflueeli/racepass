@@ -1,10 +1,7 @@
 <script lang="ts">
-	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import AppShell from '#lib/components/app/AppShell.svelte';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
-
-	const email = $derived(page.url.searchParams.get('email') ?? '');
 </script>
 
 <svelte:head><title>Check your email · Pacecard</title></svelte:head>
@@ -14,8 +11,7 @@
 	<main class="px-6 pt-6 pb-8">
 		<h1 class="num text-[44px] leading-[0.95] font-extrabold uppercase">Check your email</h1>
 		<p class="mt-3 text-[15px]">
-			We sent a sign-in link{email ? ' to ' : ''}<strong>{email}</strong>. It works once and expires
-			in 15 minutes.
+			We sent a sign-in link to your inbox. It works once and expires in 15 minutes.
 		</p>
 		<p class="mt-3 text-sm text-muted">
 			Nothing there? Look in spam, or

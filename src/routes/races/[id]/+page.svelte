@@ -217,6 +217,15 @@
 	<div class="mx-4 mt-4 mb-8">
 		{#if confirmDelete}
 			<p class="px-1 text-sm">Delete this race and its course files? This cannot be undone.</p>
+			{#if data.racePass}
+				<p
+					role="alert"
+					data-testid="race-pass-loss-warning"
+					class="mt-2 rounded-xl bg-[#FDE8E6] px-3 py-2 text-sm font-medium text-[#B42318]"
+				>
+					Your Race Pass for this race will be lost.
+				</p>
+			{/if}
 			<div class="mt-2 grid grid-cols-2 gap-3">
 				<button
 					type="button"

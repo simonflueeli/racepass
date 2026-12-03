@@ -24,7 +24,7 @@ test('owner enables the cheer link, family sees it signed out, owner disables it
 	await dialog.getByRole('button', { name: 'Create cheer link' }).click();
 	const urlText = await dialog.getByTestId('cheer-url').innerText();
 	const slug = urlText.trim().split('/c/')[1];
-	expect(slug).toMatch(/^simon-[a-z0-9]{4}$/);
+	expect(slug).toMatch(/^simon-[a-z0-9]{8}$/);
 	await expect(dialog.getByRole('switch', { name: 'Link active' })).toBeChecked();
 
 	// A fresh, signed-out visitor.

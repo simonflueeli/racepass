@@ -1,6 +1,6 @@
 /** Race persistence: D1 rows + R2 objects. Every query is scoped by user_id. */
 import { error } from '@sveltejs/kit';
-import { and, count, desc, eq, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm';
 import type { D1Db, Db } from './db/index';
 import * as t from './db/schema';
 import { ENGINE_VERSION } from '#lib/engine/index.ts';
@@ -16,6 +16,7 @@ import { timezoneFor } from '#lib/timezone.ts';
 import { MAX_GPX_BYTES, courseFromText, raceDistances } from '#lib/plan-flow.ts';
 import { validateAidStations } from '#lib/aid-stations.ts';
 import type { CreateRaceInput, PatchRaceInput } from '#lib/race-schema.ts';
+import { logEvent } from '#lib/error-log.ts';
 
 export interface PlanInputs {
 	setup: RaceSetup;
@@ -338,24 +339,81 @@ export async function deleteRace(
 	]);
 }
 
-/** Removes the user's rows, sessions and every R2 object under users/{id}/. */
+/**
+ * Deletes the account: D1 first in one atomic batch (so a failure never leaves a half-deleted
+ * account behind files that are already gone), then every R2 object under users/{id}/ (best
+ * effort: a failure is logged without PII and leaves orphaned objects, never a live account).
+ * Purchases survive only as anonymised `purchase_record` rows (Checkout Session id, kind, amount,
+ * date, status: no user, email or race) so later refunds/disputes still match and for VAT records.
+ * Pending magic-link/verification rows for the address are removed too.
+ */
 export async function deleteAccountData(db: D1Db, files: R2Bucket, userId: string): Promise<void> {
-	const prefix = `users/${userId}/`;
-	let cursor: string | undefined;
-	do {
-		const page = await files.list({ prefix, cursor });
-		await deleteKeys(
-			files,
-			page.objects.map((o) => o.key)
-		);
-		cursor = page.truncated ? page.cursor : undefined;
-	} while (cursor);
-	await db.batch([
+	const u = await db
+		.select({ email: t.user.email })
+		.from(t.user)
+		.where(eq(t.user.id, userId))
+		.get();
+	const now = Date.now();
+	const ops: unknown[] = [
+		db
+			.insert(t.purchaseRecord)
+			.select(
+				db
+					.select({
+						stripeCheckoutSessionId: sql<string>`${t.entitlement.stripeCheckoutSessionId}`.as(
+							'stripe_checkout_session_id'
+						),
+						kind: t.entitlement.kind,
+						amountTotal: t.entitlement.amountTotal,
+						currency: t.entitlement.currency,
+						status: t.entitlement.status,
+						purchasedAt: t.entitlement.createdAt,
+						accountDeletedAt: sql<number>`${now}`.as('account_deleted_at')
+					})
+					.from(t.entitlement)
+					.where(
+						and(eq(t.entitlement.userId, userId), isNotNull(t.entitlement.stripeCheckoutSessionId))
+					)
+			)
+			.onConflictDoNothing(),
 		db.delete(t.race).where(eq(t.race.userId, userId)),
 		db.delete(t.course).where(eq(t.course.userId, userId)),
 		// Cascades: sessions, accounts, profile, entitlements, calibration.
 		db.delete(t.user).where(eq(t.user.id, userId))
-	]);
+	];
+	if (u) {
+		const email = u.email.toLowerCase();
+		// Magic-link rows are keyed by token with the address inside the JSON value.
+		ops.push(
+			db
+				.delete(t.verification)
+				.where(
+					or(
+						eq(sql`lower(${t.verification.identifier})`, email),
+						eq(
+							sql`lower(case when json_valid(${t.verification.value}) then json_extract(${t.verification.value}, '$.email') end)`,
+							email
+						)
+					)
+				)
+		);
+	}
+	await db.batch(ops as unknown as Parameters<typeof db.batch>[0]);
+
+	const prefix = `users/${userId}/`;
+	try {
+		let cursor: string | undefined;
+		do {
+			const page = await files.list({ prefix, cursor });
+			await deleteKeys(
+				files,
+				page.objects.map((o) => o.key)
+			);
+			cursor = page.truncated ? page.cursor : undefined;
+		} while (cursor);
+	} catch (e) {
+		logEvent('error', 'account_files_delete_failed', {}, e);
+	}
 }
 
 function toBase64(bytes: Uint8Array): string {

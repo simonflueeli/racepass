@@ -24,9 +24,9 @@ describe('slug generation', () => {
 	it('caps the name part at 16 characters', () => {
 		expect(slugifyName('Abcdefghijklmnopqrstuvwxyz')).toHaveLength(16);
 	});
-	it('is name-dash-4 random lowercase alphanumerics', () => {
+	it('is name-dash-8 random lowercase alphanumerics', () => {
 		expect(makeSlug('Zoë', 'ab12')).toBe('zoe-ab12');
-		for (let i = 0; i < 50; i++) expect(randomSuffix()).toMatch(/^[a-z0-9]{4}$/);
+		for (let i = 0; i < 50; i++) expect(randomSuffix()).toMatch(/^[a-z0-9]{8}$/);
 	});
 	it('takes the first word, max 30 chars', () => {
 		expect(firstName('  Simon  Meier ')).toBe('Simon');
@@ -51,7 +51,7 @@ describe('setCheerLink', () => {
 	it('creates once, reuses the slug on re-enable, keeps it when disabled', async () => {
 		const db = await world();
 		const a = await setCheerLink(db, user, 'r1', true, 'Zoë Smith');
-		expect(a?.slug).toMatch(/^zoe-[a-z0-9]{4}$/);
+		expect(a?.slug).toMatch(/^zoe-[a-z0-9]{8}$/);
 		expect(a?.displayName).toBe('Zoë');
 		const off = await setCheerLink(db, user, 'r1', false);
 		expect(off).toMatchObject({ slug: a?.slug, enabled: false });
@@ -171,6 +171,11 @@ describe('loadPublicCheer', () => {
 		expect((await loadPublicCheer(db, noFiles, slug)).timezone).toBe('Europe/Zurich');
 		const row = await db.select().from(t.race).where(eq(t.race.id, 'r1')).get();
 		expect(row?.timezone).toBe('Europe/Zurich');
+	});
+	it('keeps legacy 4-character slugs working', async () => {
+		const { db } = await publicWorld();
+		await db.update(t.cheerLink).set({ slug: 'zoe-ab12' }).where(eq(t.cheerLink.raceId, 'r1'));
+		expect((await loadPublicCheer(db, noFiles, 'zoe-ab12')).displayName).toBe('Zoë');
 	});
 	it('omits the target when the athlete set none', async () => {
 		const { db, slug } = await publicWorld();

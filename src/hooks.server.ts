@@ -1,11 +1,32 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
-import { handleCaught } from '#lib/error-log.ts';
+import { building, dev } from '$app/env';
+import { handleCaught, logEvent } from '#lib/error-log.ts';
 import { getEnv } from '#lib/server/bindings.ts';
 import { getAuth } from '#lib/server/auth.ts';
+import { isDevToolsEnabled, missingAuthConfig } from '#lib/server/devtools.ts';
+
+let configChecked = false;
+
+/**
+ * First request of each isolate: a clear log line (setting names only) when production secrets are
+ * missing. Auth itself then refuses to start (`createAuth` throws), so sign-in fails closed.
+ */
+function checkConfigOnce() {
+	if (configChecked || building) return; // no Worker env while prerendering
+	configChecked = true;
+	const env = getEnv();
+	if (!env?.DB) return;
+	const missing = missingAuthConfig(env, dev);
+	if (missing.length) logEvent('error', 'config_missing', { missing: missing.join(',') });
+	if (!env.RESEND_API_KEY && !isDevToolsEnabled(dev, env)) {
+		logEvent('error', 'config_missing', { missing: 'RESEND_API_KEY' });
+	}
+}
 
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.user = null;
 	event.locals.session = null;
+	checkConfigOnce();
 
 	// Skip the lookup when there is no database (prerender) or no cookie at all.
 	if (event.request.headers.get('cookie') && getEnv().DB) {
@@ -22,7 +43,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 				event.locals.session = { id: result.session.id, expiresAt: result.session.expiresAt };
 			}
 		} catch (e) {
-			console.error('session lookup failed', e);
+			logEvent('error', 'session_lookup_failed', {}, e);
 		}
 	}
 	const response = await resolve(event);

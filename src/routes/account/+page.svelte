@@ -6,6 +6,26 @@
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	const STATUS: Record<string, string> = {
+		active: 'Active',
+		refunded: 'Refunded',
+		expired: 'Expired',
+		disputed: 'Disputed'
+	};
+	function passLabel(p: PageProps['data']['passes'][number]): string {
+		if (p.kind === 'season_pass') return 'Season Pass';
+		return p.raceName ? `Race Pass · ${p.raceName}` : 'Race Pass (race deleted)';
+	}
+	function passState(p: PageProps['data']['passes'][number]): string {
+		if (p.status === 'active' && p.validUntil !== null && p.validUntil < Date.now())
+			return 'Expired';
+		const until =
+			p.status === 'active' && p.validUntil !== null
+				? ` until ${new Date(p.validUntil).toISOString().slice(0, 10)}`
+				: '';
+		return `${STATUS[p.status] ?? p.status}${until}`;
+	}
 	let confirming = $state(false);
 	let busy = $state(false);
 	let error = $state('');
@@ -46,6 +66,20 @@
 				Sign out
 			</button>
 		</form>
+
+		{#if data.passes.length}
+			<h2 class="mt-8 text-sm font-bold">Passes</h2>
+			<ul class="mt-3 grid gap-2" data-testid="passes">
+				{#each data.passes as p, i (i)}
+					<li
+						class="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-3 text-sm"
+					>
+						<span class="font-semibold break-words">{passLabel(p)}</span>
+						<span class="shrink-0 text-muted">{passState(p)}</span>
+					</li>
+				{/each}
+			</ul>
+		{/if}
 
 		<h2 class="mt-8 text-sm font-bold">Weather emails</h2>
 		<p class="mt-1 text-sm text-muted">

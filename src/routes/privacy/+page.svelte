@@ -119,7 +119,9 @@
 		<li>
 			Purchase records: as long as the law requires for accounting and tax <span class="owner">
 				[OWNER: confirm period, usually 10 years]
-			</span>. After account deletion, only the records held by Stripe remain.
+			</span>. After account deletion we keep only an anonymised record of each purchase (Stripe
+			payment reference, pass type, amount, date; no name, email or race) for refunds, disputes and
+			tax, next to the records held by Stripe.
 		</li>
 		<li>
 			Database backups (Cloudflare D1 Time Travel) can contain deleted data for up to 30 days.

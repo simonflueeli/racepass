@@ -1,4 +1,8 @@
-/** Transactional email. Resend over HTTP when configured; otherwise a console + dev outbox fallback. */
+/**
+ * Transactional email via Resend. Without RESEND_API_KEY it fails closed: only with the dev gate
+ * open (vite dev, e2e) do messages go to the dev outbox instead. Never log addresses or links.
+ */
+import { dev } from '$app/env';
 import { isDevToolsEnabled } from './devtools';
 
 export interface OutboxItem {
@@ -53,15 +57,31 @@ export function magicLinkContent(url: string): { subject: string; text: string; 
 	};
 }
 
+type MailEnv = Pick<Env, 'RESEND_API_KEY' | 'EMAIL_FROM' | 'ENABLE_DEV_OUTBOX'>;
+
+export interface SendOptions {
+	/** `vite dev` (defaults to `$app/env`). Opens the dev outbox together with ENABLE_DEV_OUTBOX. */
+	isDev?: boolean;
+	fetchFn?: typeof fetch;
+}
+
+/** Thrown when no mail provider is configured outside development. The message holds no PII. */
+export class EmailNotConfiguredError extends Error {
+	constructor() {
+		super('Email is not configured (RESEND_API_KEY not set)');
+		this.name = 'EmailNotConfiguredError';
+	}
+}
+
 /**
- * Sends one email through Resend when RESEND_API_KEY is set. Without it the message goes to the
- * console and the dev outbox (`outbox` says how to file it), so local development and e2e work.
+ * Sends one email through Resend when RESEND_API_KEY is set. Without it: with the dev gate open
+ * the message goes to the dev outbox (`outbox` says how to file it), otherwise it throws.
  */
 export async function sendEmail(
 	msg: EmailMessage,
-	env: Pick<Env, 'RESEND_API_KEY' | 'EMAIL_FROM'> | undefined,
+	env: MailEnv | undefined,
 	outbox: Pick<OutboxItem, 'kind' | 'url'>,
-	fetchFn: typeof fetch = fetch
+	{ isDev = dev, fetchFn = fetch }: SendOptions = {}
 ): Promise<void> {
 	if (env?.RESEND_API_KEY) {
 		const res = await fetchFn('https://api.resend.com/emails', {
@@ -82,7 +102,8 @@ export async function sendEmail(
 		if (!res.ok) throw new Error(`Email provider rejected the message (${res.status})`);
 		return;
 	}
-	// No credentials: keep local development and tests working.
+	if (!isDevToolsEnabled(isDev, env)) throw new EmailNotConfiguredError();
+	// Dev/e2e only: the dev outbox (and console) stand in for the provider.
 	console.log(`[email] RESEND_API_KEY not set. ${outbox.kind} email for ${msg.to}: ${outbox.url}`);
 	pushOutbox({ to: msg.to, at: Date.now(), subject: msg.subject, text: msg.text, ...outbox });
 }
@@ -95,13 +116,8 @@ function pushOutbox(item: OutboxItem) {
 export async function sendMagicLink(
 	to: string,
 	url: string,
-	env: Pick<Env, 'RESEND_API_KEY' | 'EMAIL_FROM'> | undefined,
-	fetchFn: typeof fetch = fetch
+	env: MailEnv | undefined,
+	opts: SendOptions = {}
 ): Promise<void> {
-	if (!env?.RESEND_API_KEY) {
-		console.log(`[email] RESEND_API_KEY not set. Magic link for ${to}: ${url}`);
-		pushOutbox({ to, url, at: Date.now(), kind: 'magic-link', subject: '', text: '' });
-		return;
-	}
-	await sendEmail({ to, ...magicLinkContent(url) }, env, { kind: 'magic-link', url }, fetchFn);
+	await sendEmail({ to, ...magicLinkContent(url) }, env, { kind: 'magic-link', url }, opts);
 }

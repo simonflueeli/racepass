@@ -19,7 +19,6 @@
 	const shape = $derived(!data.locked ? planShapeOf(data.plan, data.runM) : null);
 
 	async function removeReview() {
-		if (data.locked) return;
 		await fetch(`/api/races/${data.race.id}/review`, { method: 'DELETE' });
 		confirmDelete = false;
 		await invalidateAll();
@@ -29,7 +28,60 @@
 <svelte:head><title>Review · {data.race.name} · Pacecard</title></svelte:head>
 
 {#if data.locked}
-	<LockedPlan {data} what="race review" />
+	<LockedPlan {data} what="race review">
+		{#if data.saved}
+			<section
+				class="mx-4 mb-8 rounded-[20px] border border-line bg-card p-4"
+				data-testid="saved-review"
+			>
+				<h2 class="text-[11px] font-bold tracking-[0.06em] uppercase">Your saved race data</h2>
+				<p class="mt-2 text-sm leading-[1.45]">
+					{data.saved.source === 'fit'
+						? `${data.saved.fileName ?? 'Your activity'} is still stored in your account.`
+						: 'Your splits are still stored in your account.'}
+					You can download or delete it at any time.
+				</p>
+				{#if data.saved.hasFile}
+					<a
+						href={resolve('/api/races/[id]/review/file', { id: data.race.id })}
+						download
+						class="mt-3 flex h-11 items-center justify-center rounded-2xl border border-line bg-card text-sm font-semibold text-ink no-underline"
+					>
+						Download .FIT file
+					</a>
+				{/if}
+				{#if confirmDelete}
+					<p class="mt-3 px-1 text-sm">
+						Delete this review and any kept file? This cannot be undone.
+					</p>
+					<div class="mt-2 grid grid-cols-2 gap-2.5">
+						<button
+							type="button"
+							onclick={() => (confirmDelete = false)}
+							class="h-11 rounded-2xl border border-line bg-card text-sm font-bold"
+						>
+							Keep it
+						</button>
+						<button
+							type="button"
+							onclick={removeReview}
+							class="h-11 rounded-2xl bg-[#B42318] text-sm font-bold text-white"
+						>
+							Yes, delete
+						</button>
+					</div>
+				{:else}
+					<button
+						type="button"
+						onclick={() => (confirmDelete = true)}
+						class="mt-2 h-11 w-full rounded-2xl text-sm font-semibold text-[#B42318] underline"
+					>
+						Delete review
+					</button>
+				{/if}
+			</section>
+		{/if}
+	</LockedPlan>
 {:else}
 	<div class="min-h-dvh bg-ground">
 		<PlanTabs raceId={data.race.id} active="review" />

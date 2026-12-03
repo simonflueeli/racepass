@@ -1,10 +1,13 @@
 import type {
+	ActualRace,
 	AthleteInputs,
+	Calibration,
 	Course,
 	DistanceType,
 	ParsedGpx,
 	Prediction,
 	RacePlan,
+	RaceReview,
 	RaceSetup
 } from './types';
 import { parseGpx as parseGpxImpl } from './gpx';
@@ -14,6 +17,7 @@ import {
 	predict as predictImpl,
 	standardDistances as standardDistancesImpl
 } from './plan';
+import { calibrate as calibrateImpl, reviewRace as reviewRaceImpl } from './review';
 
 export type * from './types';
 
@@ -58,4 +62,23 @@ export function buildPlan(
 	runCourse?: Course
 ): RacePlan {
 	return buildPlanImpl(bikeCourse, setup, athlete, runCourse);
+}
+
+/** Post-race review (M7): plan vs actual per leg, bike section and run block, plus a verdict. */
+export function reviewRace(plan: Prediction | RacePlan, actual: ActualRace): RaceReview {
+	return reviewRaceImpl(plan, actual);
+}
+
+/**
+ * Personal calibration (M7): bounded suggestions for swim pace, effective CdA factor and run
+ * threshold that would make the next plan fit this race better. Inputs are those of `plan`.
+ */
+export function calibrate(
+	bikeCourse: Course,
+	setup: RaceSetup,
+	athlete: AthleteInputs,
+	plan: Prediction | RacePlan,
+	actual: ActualRace
+): Calibration {
+	return calibrateImpl(bikeCourse, setup, athlete, plan, actual);
 }

@@ -91,6 +91,8 @@ export const athleteProfile = sqliteTable('athlete_profile', {
 	weightKg: real('weight_kg').notNull(),
 	sweatLPerH: real('sweat_l_per_h').notNull(),
 	salty: integer('salty', { mode: 'boolean' }).notNull().default(false),
+	/** Effective CdA multiplier from post-race calibration (M7); null = position default. */
+	cdaFactor: real('cda_factor'),
 	updatedAt: integer('updated_at').notNull()
 });
 
@@ -214,17 +216,39 @@ export const cheerLink = sqliteTable('cheer_link', {
 	createdAt: integer('created_at').notNull()
 });
 
-export const raceResult = sqliteTable('race_result', {
-	id: id(),
-	raceId: text('race_id')
-		.notNull()
-		.references(() => race.id, { onDelete: 'cascade' }),
-	source: text('source', { enum: ['fit'] }).notNull(),
-	legsJson: text('legs_json').notNull(),
-	climbsJson: text('climbs_json'),
-	runKmJson: text('run_km_json'),
-	importedAt: integer('imported_at').notNull()
-});
+/**
+ * Post-race review (M7), one per race. Only the derived summary is stored (the raw .FIT stays on
+ * the device unless the user opted in: then it is in R2 under `r2FitKey`).
+ * `legsJson` = `ActualLegs` + heart rate, `climbsJson` = bike sections as ridden
+ * (`ActualRace['bike']`), `runKmJson` = run blocks + per-km paces (`ActualRace['run']`).
+ */
+export const raceResult = sqliteTable(
+	'race_result',
+	{
+		id: id(),
+		raceId: text('race_id')
+			.notNull()
+			.references(() => race.id, { onDelete: 'cascade' }),
+		source: text('source', { enum: ['fit', 'manual'] }).notNull(),
+		legsJson: text('legs_json').notNull(),
+		climbsJson: text('climbs_json'),
+		runKmJson: text('run_km_json'),
+		/** JSON `FuelReport` (optional self-report). */
+		fuelJson: text('fuel_json'),
+		/** Name of the imported file(s), shown on the review ("race_14jun.fit imported"). */
+		fileName: text('file_name'),
+		/** Opt-in copy of the original .FIT file. */
+		r2FitKey: text('r2_fit_key'),
+		fitBytes: integer('fit_bytes'),
+		/** Plan version the review was compared with. */
+		planVersion: integer('plan_version'),
+		/** Set when the calibration of this review was applied to the athlete profile. */
+		calibrationAppliedAt: integer('calibration_applied_at'),
+		importedAt: integer('imported_at').notNull(),
+		updatedAt: integer('updated_at')
+	},
+	(t) => [uniqueIndex('race_result_race_id_idx').on(t.raceId)]
+);
 
 export const calibration = sqliteTable('calibration', {
 	userId: text('user_id')

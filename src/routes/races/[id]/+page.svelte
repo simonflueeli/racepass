@@ -148,6 +148,13 @@
 					class="h-12 rounded-2xl border border-line bg-card text-sm font-semibold"
 				/>
 			</div>
+			<a
+				href={resolve('/races/[id]/review', { id: data.race.id })}
+				class="flex h-12 items-center justify-center rounded-2xl border border-line bg-card text-sm font-semibold no-underline"
+				data-testid="review-link"
+			>
+				Post-race review
+			</a>
 		</nav>
 	{:else}
 		<LockedTeaser />

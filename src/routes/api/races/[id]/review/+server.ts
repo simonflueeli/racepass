@@ -1,0 +1,56 @@
+import { error, json } from '@sveltejs/kit';
+import type { RequestHandler } from './$types';
+import { getDb, getFiles } from '#lib/server/db/index.ts';
+import { requireUser } from '#lib/server/guards.ts';
+import { getFullPlan } from '#lib/server/plans.ts';
+import {
+	deleteReview,
+	requireReviewAccess,
+	saveFuelReport,
+	saveReview
+} from '#lib/server/review.ts';
+import { readJsonBody } from '#lib/server/body.ts';
+import { MAX_REVIEW_BODY_BYTES, patchReviewSchema, reviewSchema } from '#lib/review-schema.ts';
+
+/**
+ * PUT: store the derived race summary (never the raw file). 401 signed out, 404 not your race,
+ * 403 without a Race Pass, 409 before race day, 413 too large, 400 invalid.
+ */
+export const PUT: RequestHandler = async (event) => {
+	const user = requireUser(event);
+	const db = getDb();
+	const race = await requireReviewAccess(db, user.id, event.params.id);
+	const body = await readJsonBody(event.request, MAX_REVIEW_BODY_BYTES);
+	const parsed = reviewSchema.safeParse(body);
+	if (!parsed.success) error(400, parsed.error.issues[0]?.message ?? 'Invalid review');
+	const full = await getFullPlan(db, getFiles(), user.id, race.id);
+	if (full.locked) error(403, 'Race Pass required');
+	await saveReview(
+		db,
+		getFiles(),
+		race,
+		{ version: full.planVersion, plan: full.plan },
+		parsed.data
+	);
+	return json({ ok: true });
+};
+
+/** PATCH { fuel }: the optional fuel self-report. */
+export const PATCH: RequestHandler = async (event) => {
+	const user = requireUser(event);
+	const db = getDb();
+	const race = await requireReviewAccess(db, user.id, event.params.id);
+	const parsed = patchReviewSchema.safeParse(await readJsonBody(event.request, 4096));
+	if (!parsed.success) error(400, parsed.error.issues[0]?.message ?? 'Invalid request');
+	await saveFuelReport(db, race.id, parsed.data.fuel);
+	return json({ ok: true });
+};
+
+/** DELETE: remove the review and the opt-in file. */
+export const DELETE: RequestHandler = async (event) => {
+	const user = requireUser(event);
+	const db = getDb();
+	const race = await requireReviewAccess(db, user.id, event.params.id);
+	await deleteReview(db, getFiles(), race.id);
+	return json({ ok: true });
+};

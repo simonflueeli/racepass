@@ -1,0 +1,9 @@
+ALTER TABLE `athlete_profile` ADD `cda_factor` real;--> statement-breakpoint
+ALTER TABLE `race_result` ADD `fuel_json` text;--> statement-breakpoint
+ALTER TABLE `race_result` ADD `file_name` text;--> statement-breakpoint
+ALTER TABLE `race_result` ADD `r2_fit_key` text;--> statement-breakpoint
+ALTER TABLE `race_result` ADD `fit_bytes` integer;--> statement-breakpoint
+ALTER TABLE `race_result` ADD `plan_version` integer;--> statement-breakpoint
+ALTER TABLE `race_result` ADD `calibration_applied_at` integer;--> statement-breakpoint
+ALTER TABLE `race_result` ADD `updated_at` integer;--> statement-breakpoint
+CREATE UNIQUE INDEX `race_result_race_id_idx` ON `race_result` (`race_id`);

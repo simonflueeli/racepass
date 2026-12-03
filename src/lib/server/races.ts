@@ -28,6 +28,9 @@ export const gpxKey = (userId: string, courseId: string) =>
 	`users/${userId}/courses/${courseId}.gpx`;
 export const profileKey = (userId: string, courseId: string) =>
 	`users/${userId}/courses/${courseId}.json`;
+/** Opt-in copy of the original .FIT file of a race review (M7). */
+export const fitKey = (userId: string, raceId: string) =>
+	`users/${userId}/races/${raceId}/activity.fit`;
 
 function parseCourseOrThrow(text: string, what: string, loops?: number | null): Course {
 	try {
@@ -124,6 +127,7 @@ export async function createRace(
 			weightKg: inputs.weightKg,
 			sweatLPerH: inputs.sweatLPerH,
 			salty: inputs.salty,
+			cdaFactor: inputs.cdaFactor ?? null,
 			updatedAt: now
 		};
 		const stations = toStationRows(bikeId, bike.aidStations);
@@ -313,10 +317,11 @@ export async function deleteRace(
 		db.delete(t.race).where(and(eq(t.race.id, r.id), eq(t.race.userId, userId))),
 		db.delete(t.course).where(and(inArray(t.course.id, ids), eq(t.course.userId, userId)))
 	]);
-	await deleteKeys(
-		files,
-		ids.flatMap((id) => [gpxKey(userId, id), profileKey(userId, id)])
-	);
+	await deleteKeys(files, [
+		...ids.flatMap((id) => [gpxKey(userId, id), profileKey(userId, id)]),
+		// Review rows cascade with the race; the opt-in .FIT copy is removed here.
+		fitKey(userId, r.id)
+	]);
 }
 
 /** Removes the user's rows, sessions and every R2 object under users/{id}/. */
@@ -339,7 +344,15 @@ export async function deleteAccountData(db: D1Db, files: R2Bucket, userId: strin
 	]);
 }
 
-/** GDPR export: every row the user owns (no session tokens or OAuth secrets) plus stored GPX. */
+function toBase64(bytes: Uint8Array): string {
+	let bin = '';
+	for (let i = 0; i < bytes.length; i += 0x8000) {
+		bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+	}
+	return btoa(bin);
+}
+
+/** GDPR export: every row the user owns (no session tokens or OAuth secrets) plus stored GPX and opt-in .FIT files. */
 export async function exportUserData(db: D1Db, files: R2Bucket, userId: string) {
 	const [u] = await db
 		.select({
@@ -387,6 +400,15 @@ export async function exportUserData(db: D1Db, files: R2Bucket, userId: string) 
 		.where(eq(t.account.userId, userId));
 	const gpx: Record<string, string | null> = {};
 	for (const c of courses) gpx[c.id] = (await (await files.get(c.r2GpxKey))?.text()) ?? null;
+	// Opt-in .FIT copies (M7), base64 so the export stays one JSON file.
+	const activityFiles: Record<string, { fileName: string | null; base64: string } | null> = {};
+	for (const r of results) {
+		if (!r.r2FitKey) continue;
+		const obj = await files.get(r.r2FitKey);
+		activityFiles[r.raceId] = obj
+			? { fileName: r.fileName, base64: toBase64(new Uint8Array(await obj.arrayBuffer())) }
+			: null;
+	}
 	return {
 		exportedAt: new Date().toISOString(),
 		user: u,
@@ -400,6 +422,7 @@ export async function exportUserData(db: D1Db, files: R2Bucket, userId: string) 
 		entitlements,
 		cheerLinks: cheer,
 		raceResults: results,
+		activityFiles,
 		calibration,
 		weatherChecks: weather,
 		weatherEmails

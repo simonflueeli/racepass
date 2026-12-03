@@ -41,7 +41,9 @@ export const athleteInputsSchema = z.object({
 	runThresholdSPerKm: z.number().min(100).max(1000),
 	weightKg: z.number().min(25).max(250),
 	sweatLPerH: z.number().min(0).max(4),
-	salty: z.boolean()
+	salty: z.boolean(),
+	/** Calibrated drag factor from a post-race review (M7); bounds as in the engine config. */
+	cdaFactor: z.number().min(0.75).max(1.35).optional()
 });
 
 const goal = z.discriminatedUnion('type', [

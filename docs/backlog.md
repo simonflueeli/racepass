@@ -23,8 +23,16 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
   policy) and remove the "Draft" note (`src/lib/components/LegalPage.svelte`). Confirm D1/R2 EU
   jurisdiction.
 
+- Review (M7): apply migration `0002_m7_review.sql` to production D1. Mention the review in the
+  privacy policy (derived summary stored; original .FIT only on opt-in, in the export, deleted with
+  the account). Validate `fit-summary.ts` and the calibration steps (`config.calibration`) on real
+  Garmin / Wahoo / Coros multisport files; only synthetic fixtures are tested so far.
+
 ## Later (post-MVP, from the architecture doc)
 
-- M7 post-race review (.FIT) and calibration.
+- Review follow-ups: keep several original files (opt-in works for one file); calibrate FTP for
+  athletes without a power meter; use the fuel self-report in the next fuel plan; feed per-km run
+  fade into the run blocks; exclude the lazy FIT SDK chunk (~64 KB gzip) from the service-worker
+  precache; email nudge after race day.
 - Printed vinyl stickers (partner, price).
 - Garmin/Strava sync; native app wrappers; German translation; CHF prices.

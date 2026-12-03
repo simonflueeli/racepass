@@ -41,6 +41,52 @@ export function solveSpeed(i: PhysicsInput): number {
 	return Math.max(B.minSpeedMS, (lo + hi) / 2);
 }
 
+/** CdA used for an athlete: position default × calibrated factor (clamped to the config bounds). */
+export function effectiveCda(athlete: Pick<AthleteInputs, 'position' | 'cdaFactor'>): number {
+	const f = athlete.cdaFactor;
+	const c = config.calibration;
+	const factor =
+		typeof f === 'number' && Number.isFinite(f) ? Math.min(c.cdaMax, Math.max(c.cdaMin, f)) : 1;
+	return B.cdaM2[athlete.position] * factor;
+}
+
+/**
+ * Time (s) to ride the profile between `startM` and `endM` at a constant power, with the
+ * position CdA scaled by `cdaFactor`. Used by calibration (actual power → expected time).
+ */
+export function sectionTimeAtPower(
+	course: Course,
+	athlete: AthleteInputs,
+	cond: Conditions,
+	startM: number,
+	endM: number,
+	powerW: number,
+	cdaFactor: number
+): number {
+	const prof = course.profile;
+	const mass = athlete.weightKg + B.bikeMassKg;
+	const cda = B.cdaM2[athlete.position] * cdaFactor;
+	let t = 0;
+	for (let k = 0; k < prof.length - 1; k++) {
+		const a = prof[k];
+		const b = prof[k + 1];
+		const mid = (a.d + b.d) / 2;
+		if (mid < startM || mid >= endM) continue;
+		const dist = b.d - a.d;
+		if (dist <= 0) continue;
+		const v = solveSpeed({
+			powerW,
+			grade: (b.ele - a.ele) / dist,
+			massKg: mass,
+			cdaM2: cda,
+			rho: airDensity((a.ele + b.ele) / 2, cond.tempC),
+			headwindMS: cond.windMS * Math.cos((cond.windFromDeg - a.heading) * RAD)
+		});
+		t += dist / v;
+	}
+	return t;
+}
+
 export function bikeCategory(distanceType: string, bikeM: number): DistanceCategory {
 	if (
 		distanceType === 'sprint' ||
@@ -110,7 +156,7 @@ export function simulateBike(
 	const capBase = ftp * B.climbCapOfFtp[cat];
 	void baseFactor;
 	const mass = athlete.weightKg + B.bikeMassKg;
-	const cda = B.cdaM2[athlete.position];
+	const cda = effectiveCda(athlete);
 
 	const pacing: SectionPacing[] = course.sections.map((s) => {
 		const isRunIn = s.label === 'Run-in';

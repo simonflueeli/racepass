@@ -57,8 +57,8 @@ Tier: Free, Pass (Race Pass or Season Pass), Account, Public (no login).
 | F10 | Cheer link | Public | MVP | Clock times per spectator spot, .ics, share sheet, OG preview; owner can disable; planned times only |
 | F11 | My races | Account | MVP | Next race countdown; past races with review status |
 | F12 | Race-week weather | Pass (card + finish delta: Account) | v1.1 | Done (M6): forecast card from 10 days out; from 7 days out wind + heat adjust targets, fluid and finish; email on first forecast and on material change; see "M6 · Race-week weather" |
-| F13 | Post-race review | Pass | v1.1 | .FIT upload; plan vs actual per leg; climbs vs cap; run pace per km + fade; 1–2 advice lines |
-| F14 | Personal calibration | Pass | v1.1 | Each review adjusts model factors; "learns from N races" |
+| F13 | Post-race review | Pass | v1.1 | Done (M7): .FIT parsed on the device (or manual splits); plan vs actual per leg, bike section and run block; climbs vs cap; run pace per km + fade; verdict + fuel self-report; see "M7 · Post-race review" |
+| F14 | Personal calibration | Pass | v1.1 | Done (M7): bounded suggestions (swim pace, effective CdA factor, run threshold) written to the athlete profile only on confirm; "learns from N races" |
 | F15 | Landing page | Public | MVP | Static, fast, sample plan, pricing, FAQ, legal pages |
 | F16 | Printed vinyl | Pass | Later | Print partner; price and partner open |
 | F17 | Watch / platform sync | Account | Later | Garmin or Strava import; push targets as workout |
@@ -116,7 +116,7 @@ Main flows:
 2. **Save and buy:** magic-link sign in → draft (raw GPX + inputs) uploaded to R2/D1 → Stripe Checkout → webhook writes entitlement → Worker computes full plan, stores a plan version.
 3. **Race day:** plan, fuel and exports cached by the service worker, open offline; cheer page rendered by the Worker from the stored plan.
 4. **Race week:** cron (every 6 h) fetches the forecast for races up to 10 days out, from 7 days out recomputes with wind + heat, saves a new plan version, emails on the first forecast and when the plan moved materially (details: M6 section).
-5. **After race:** browser decodes .FIT, sends per-leg/climb/km summary; Worker writes review and updates calibration.
+5. **After race:** browser decodes .FIT, sends per-leg/section/block summary; Worker writes the review; calibration is applied to the profile only when the user confirms.
 
 ## Technology stack and costs
 
@@ -156,15 +156,15 @@ Sixteen D1 tables (four from Better Auth). Bulky files in R2 by key. Plans store
 | Table | Key columns | Notes |
 | --- | --- | --- |
 | user, session, account, verification | Better Auth | Email, name, Google link, magic-link tokens; `user.weather_emails` (default on) |
-| athlete_profile | user_id, swim_pace_s_per_100m, ftp_w, position, run_threshold_s_per_km, weight_kg, sweat_l_per_h, salty, updated_at | Prefills next race |
+| athlete_profile | user_id, swim_pace_s_per_100m, ftp_w, position, run_threshold_s_per_km, weight_kg, sweat_l_per_h, salty, cda_factor, updated_at | Prefills next race (`GET /api/me/profile`); `cda_factor` from calibration (M7) |
 | course | id, user_id, sport (bike/run), r2_gpx_key, r2_profile_key, distance_m, gain_m, loops, start_lat, start_lon, bbox | Profile JSON = resampled points + sections |
 | aid_station | id, course_id, km, label, source (gpx/user) | Editable |
 | race | id, user_id, name, distance_type, date, start_time, timezone, bike_course_id, run_course_id, goal_type, goal_time_s, status | One per event |
 | plan | id, race_id, version, engine_version, inputs_json, weather_json, output_json, created_at | Latest shown; history kept |
 | entitlement | id, user_id, kind (race_pass/season_pass), race_id (null for season), valid_until, stripe_checkout_session_id, status | Written only by webhook |
 | cheer_link | slug, race_id, enabled, athlete_display_name, created_at | Public read |
-| race_result | id, race_id, source (fit), legs_json, climbs_json, run_km_json, imported_at | Summary only |
-| calibration | user_id, bike_factor, run_fade_factor, swim_factor, races_count, updated_at | Updated per review |
+| race_result | id, race_id (unique), source (fit/manual), legs_json, climbs_json, run_km_json, fuel_json, file_name, r2_fit_key, fit_bytes, plan_version, calibration_applied_at, imported_at, updated_at | Review (M7): derived summary only; `r2_fit_key` only after opt-in |
+| calibration | user_id, bike_factor, run_fade_factor, swim_factor, races_count, updated_at | Written when a review's suggestions are applied: bike_factor = CdA factor, swim/run = last applied ratio, races_count = reviews applied |
 | weather_check | race_id, fetched_at, forecast_json, changed_targets, conditions_json, plan_version, delta_json | One row per run and race: forecast points around the race, derived race weather, delta vs. no forecast; drives the weather card |
 | weather_forecast | location_key (lat,lon at 4 decimals), fetched_at, expires_at, last_modified, forecast_json | MET cache per location (Expires / If-Modified-Since) |
 | weather_email | race_id, kind (forecast/change), day, plan_version, sent_at | Unique (race_id, day) = max one weather email per race per UTC day; plan_version = baseline for the next change check |
@@ -182,7 +182,10 @@ Paid access rule: full plan only if an active entitlement for that race_id exist
 | POST /api/webhooks/stripe | Signature | Verify, write entitlement idempotently, handle refunds |
 | PUT /api/races/:id/cheer | Owner, entitled | Enable/disable; returns slug |
 | GET /c/:slug, /c/:slug.ics, /c/:slug/og.png | Public | Cheer page, calendar, preview image |
-| POST /api/races/:id/result | Owner, entitled | .FIT summary → review + calibration |
+| PUT, PATCH, DELETE /api/races/:id/review | Owner, entitled, after race day | Derived summary (≤ 64 KB) / fuel self-report / delete |
+| PUT, GET, DELETE /api/races/:id/review/file | Owner, entitled, after race day | Opt-in original .FIT (≤ 10 MB, FIT header check) |
+| POST /api/races/:id/review/calibration | Owner, entitled, after race day | Apply chosen suggestions to the athlete profile (recomputed server-side) |
+| GET /api/me/profile | User | Athlete profile for prefill |
 | GET /api/me/export, DELETE /api/me | User | GDPR export and deletion |
 | Cron `0 */6 * * *` → POST /api/cron/weather | System (in-isolate token) | Races ≤ 10 days out: forecast; ≤ 7 days: recompute, email |
 | GET/POST /unsubscribe?u=&t= | Signed link | Weather emails off (HMAC token, POST to confirm) |
@@ -232,7 +235,7 @@ racepass/
 6. **M5 · Exports + cheer link:** sticker PDF, plan PDF, lock-screen PNG, cheer page, .ics, OG image, PWA offline.
 7. **Launch:** legal pages (drafts written, lawyer review open), export/deletion, security headers and error logging (done; Sentry optional), Workers Paid.
 8. **M6 · Weather (v1.1).** Done, see below.
-9. **M7 · Review + calibration (v1.1).**
+9. **M7 · Review + calibration (v1.1).** Done, see below.
 
 First tasks:
 
@@ -297,6 +300,43 @@ First tasks:
 - **Testing:** `POST /api/dev/weather { raceId, fixture: 'hot-windy' | 'mild' }` (dev gate, owner)
   runs the job for one race with a synthetic MET response (`weather/fixtures.ts`); unit tests
   inject `fetch` (no network anywhere in tests).
+
+## M7 · Post-race review + calibration (done)
+
+- **Route** `/races/[id]/review` (Review tab in `PlanTabs`, "Post-race review" on the race page).
+  Order of checks everywhere: owner (404) → `hasRaceAccess` (403, free users see the locked page)
+  → race day reached in the race timezone (409; the page explains "unlocks after the race", and
+  races without a date stay closed).
+- **Import on the device:** `src/lib/review/fit-decode.ts` wraps `@garmin/fitsdk` and is loaded
+  with `import()` only when a file is picked (lazy chunk ≈ 436 KB / 64 KB gzip, not in the
+  Worker). `fit-summary.ts` (pure) finds swim/T1/bike/T2/run from sessions (falls back to laps;
+  `transition` sessions or the gap between separate files give T1/T2, back-to-back sessions
+  without markers leave them unknown), builds 1 Hz streams (distance interpolated, power 0 across
+  gaps > 10 s) and maps them onto the plan by distance along the leg, scaled to the planned length
+  (GPS error spread evenly): per bike section avg W, NP (30 s), speed, time; per run block pace;
+  per-km paces; avg HR per leg. Several files (swim, bike, run) are merged. Manual splits work
+  without a file.
+- **Privacy:** only that summary (a few KB, `reviewSchema`, `.strict()`, 64 KB cap) is sent.
+  "Keep the original file in my account" (off by default, single file, ≤ 10 MB, header +
+  `.FIT` signature + size check) stores it at `users/{id}/races/{raceId}/activity.fit`; removed
+  with the review, the race and the account, base64 in the data export (`activityFiles`).
+- **Engine 1.2.0** (`review.ts`): `reviewRace(plan, actual)` → plan vs actual per leg / section /
+  block, climbs over cap (time-weighted), run fade km, a headline ("Bike: rode climbs 8% over cap,
+  lost ~2 min on the run") and detail lines (swim, transitions, fade, fuel answers).
+  `calibrate(course, setup, athlete, plan, actual)` → bounded suggestions, each moving
+  `blend` = 50% towards the value that would have reproduced the race: swim pace (time ratio,
+  max 5 s/100 m), run threshold (time ratio, max 3%, no slower step after climbs over the cap),
+  effective CdA factor (bisection so the physics at the actual section powers gives the actual
+  section times; needs power on ≥ 80% of the bike; max ±0.06 per race, bounds 0.75–1.35). New
+  optional `AthleteInputs.cdaFactor` scales the position CdA (absent = unchanged outputs).
+  Constants: `config.review`, `config.calibration`.
+- **Confirm:** "Use these numbers for your next race" → `POST /review/calibration { keys }`; the
+  server recomputes and writes `athlete_profile` + `calibration` (idempotent per race, which counts
+  once towards "learns from N races"). The page also updates the on-device profile; the athlete
+  step prefills from the newer of device and account copy and carries `cdaFactor` along.
+- **Tests:** `scripts/make-fit-fixtures.mjs` writes deterministic fixtures with the SDK Encoder
+  (`tests/fixtures/fit/`: one multisport file, and the same race as swim/bike/run files);
+  unit tests for extraction, mapping, calibration, API rules; `tests/e2e/review.e2e.ts`.
 
 ## Open questions and risks
 

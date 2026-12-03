@@ -16,7 +16,7 @@ const field = (form: FormData, k: string) => {
 	return typeof v === 'string' ? v : '';
 };
 
-const TOO_MANY = 'Too many attempts, try again in a minute.';
+const TOO_MANY = 'Too many attempts. Please try again in 10 minutes.';
 
 export const load: PageServerLoad = ({ locals, url }) => {
 	const next = safeNext(url.searchParams.get('next'));

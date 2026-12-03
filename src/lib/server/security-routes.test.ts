@@ -80,7 +80,9 @@ describe('/login email action', () => {
 			expect((await submit('a@example.com', `10.0.0.${i}`)).status).toBe(303);
 		const blocked = await submit('A@example.com', '10.0.0.99');
 		expect(blocked.status).toBe(429);
-		expect(blocked.data).toMatchObject({ error: 'Too many attempts, try again in a minute.' });
+		expect(blocked.data).toMatchObject({
+			error: 'Too many attempts. Please try again in 10 minutes.'
+		});
 		expect(h.signIn).toHaveBeenCalledTimes(3);
 		expect(logs.join('\n')).not.toContain('example.com');
 	});

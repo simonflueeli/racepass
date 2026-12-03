@@ -1,6 +1,6 @@
 <script lang="ts">
 	import BikeProfile from '#lib/components/plan/BikeProfile.svelte';
-	import { sectionKm, sectionTarget } from '#lib/plan-format.ts';
+	import { sectionKm, sectionTarget, sectionTerrain } from '#lib/plan-format.ts';
 	import { formatKm } from '#lib/format.ts';
 	import type { FullPlanData } from '#lib/server/plans.ts';
 
@@ -53,7 +53,7 @@
 				data-testid="section-row"
 			>
 				<span class="min-w-0">
-					<b>{sectionKm(s)}</b> · {s.label}
+					<b>{sectionKm(s)}</b> · {sectionTerrain(s)}
 					<span class="block text-xs text-muted">{s.cue}</span>
 				</span>
 				<span

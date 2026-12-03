@@ -1,37 +1,115 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import Logo from '#lib/components/Logo.svelte';
+
+	let open = $state(false);
+	let button = $state<HTMLButtonElement>();
+	let root = $state<HTMLElement>();
+
+	const link = 'min-h-11 items-center hover:text-accent-dark';
+
+	function close(refocus = false) {
+		open = false;
+		if (refocus) button?.focus();
+	}
+
+	function onKeydown(e: KeyboardEvent) {
+		if (open && e.key === 'Escape') close(true);
+	}
+
+	function onPointerDown(e: PointerEvent) {
+		if (open && root && !root.contains(e.target as Node)) close();
+	}
+
+	// The menu is for narrow screens only: reset it when the desktop nav takes over.
+	$effect(() => {
+		const mq = window.matchMedia('(min-width: 768px)');
+		const onChange = () => mq.matches && (open = false);
+		mq.addEventListener('change', onChange);
+		return () => mq.removeEventListener('change', onChange);
+	});
 </script>
 
-<header class="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-5 py-5 md:px-8">
-	<a
-		href={resolve('/')}
-		class="inline-flex min-h-11 items-center rounded-lg"
-		aria-label="Pacecard home"
-	>
-		<Logo />
-	</a>
-	<nav aria-label="Main" class="flex items-center gap-6 text-sm font-medium">
-		<a href="#how" class="hidden min-h-11 items-center hover:text-accent-dark md:inline-flex">
-			How it works
-		</a>
-		<a href="#pricing" class="hidden min-h-11 items-center hover:text-accent-dark md:inline-flex">
-			Pricing
-		</a>
-		<a href="#faq" class="hidden min-h-11 items-center hover:text-accent-dark md:inline-flex">
-			FAQ
-		</a>
+<svelte:window onkeydown={onKeydown} onpointerdown={onPointerDown} />
+
+<header class="relative mx-auto max-w-[1200px] px-5 py-5 md:px-8" bind:this={root}>
+	<div class="flex items-center justify-between gap-4">
 		<a
-			href={resolve('/login')}
-			class="hidden min-h-11 items-center font-semibold hover:text-accent-dark md:inline-flex"
+			href={resolve('/')}
+			class="inline-flex min-h-11 items-center rounded-lg"
+			aria-label="Pacecard home"
 		>
-			Log in
+			<Logo />
 		</a>
-		<a
-			href={resolve('/plan/new')}
-			class="inline-flex min-h-11 items-center rounded-xl bg-ink px-[18px] py-3 font-bold text-white hover:bg-accent-dark"
+		<nav aria-label="Main" class="flex items-center gap-3 text-sm font-medium md:gap-6">
+			<a href="#how" class="{link} hidden md:inline-flex">How it works</a>
+			<a href="#pricing" class="{link} hidden md:inline-flex">Pricing</a>
+			<a href="#faq" class="{link} hidden md:inline-flex">FAQ</a>
+			<a href={resolve('/login')} class="{link} hidden font-semibold md:inline-flex">Log in</a>
+			<a
+				href={resolve('/plan/new')}
+				class="inline-flex min-h-11 items-center rounded-xl bg-ink px-[18px] py-3 font-bold text-white hover:bg-accent-dark"
+			>
+				Plan my race
+			</a>
+			<button
+				type="button"
+				bind:this={button}
+				class="inline-flex size-11 items-center justify-center rounded-xl border border-line bg-card md:hidden"
+				aria-expanded={open}
+				aria-controls="site-menu"
+				aria-label={open ? 'Close menu' : 'Open menu'}
+				data-testid="menu-button"
+				onclick={() => (open = !open)}
+			>
+				<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="none">
+					{#if open}
+						<path
+							d="M6 6l12 12M18 6L6 18"
+							stroke="#0E1116"
+							stroke-width="2"
+							stroke-linecap="round"
+						/>
+					{:else}
+						<path
+							d="M4 7h16M4 12h16M4 17h16"
+							stroke="#0E1116"
+							stroke-width="2"
+							stroke-linecap="round"
+						/>
+					{/if}
+				</svg>
+			</button>
+		</nav>
+	</div>
+
+	{#if open}
+		<nav
+			id="site-menu"
+			aria-label="Site menu"
+			class="absolute inset-x-5 top-full z-20 -mt-2 flex flex-col rounded-2xl border border-line bg-card p-2 text-[15px] font-medium shadow-lg md:hidden"
+			data-testid="site-menu"
 		>
-			Plan my race
-		</a>
-	</nav>
+			<a href="#how" class="{link} flex rounded-xl px-3" onclick={() => close()}>How it works</a>
+			<a href="#pricing" class="{link} flex rounded-xl px-3" onclick={() => close()}>Pricing</a>
+			<a href="#faq" class="{link} flex rounded-xl px-3" onclick={() => close()}>FAQ</a>
+			<a
+				href={resolve('/login')}
+				class="{link} flex rounded-xl px-3 font-semibold"
+				onclick={() => close()}
+			>
+				Log in
+			</a>
+		</nav>
+	{/if}
+
+	<!-- Without JavaScript the button does nothing, so the links are listed in plain sight. -->
+	<noscript>
+		<nav aria-label="Site menu" class="flex flex-wrap gap-x-5 text-sm font-medium md:hidden">
+			<a href="#how" class="{link} inline-flex">How it works</a>
+			<a href="#pricing" class="{link} inline-flex">Pricing</a>
+			<a href="#faq" class="{link} inline-flex">FAQ</a>
+			<a href={resolve('/login')} class="{link} inline-flex font-semibold">Log in</a>
+		</nav>
+	</noscript>
 </header>

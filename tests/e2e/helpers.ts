@@ -77,10 +77,13 @@ export function trackCsp(page: Page) {
 }
 
 /**
- * The mockup athlete with the 90 km two-loop fixture, saved under a fresh account. Ends signed in
+ * The mockup athlete with the 90 km two-loop fixture, saved under a fresh account (`noPower`: no FTP, speed targets only). Ends signed in
  * on the saved race page; returns the race id.
  */
-export async function saveFixtureRace(page: Page, opts: { name: string; emailPrefix: string }) {
+export async function saveFixtureRace(
+	page: Page,
+	opts: { name: string; emailPrefix: string; noPower?: boolean }
+) {
 	await gotoApp(page, '/plan/new', { ready: true });
 	await page.getByLabel('Race', { exact: true }).fill(opts.name);
 	await page.getByLabel('Date').fill('2099-06-14');
@@ -92,7 +95,8 @@ export async function saveFixtureRace(page: Page, opts: { name: string; emailPre
 	await expect(page).toHaveURL(/\/plan\/new\/athlete$/);
 	await hydrated(page, { ready: true });
 	await page.getByLabel('Swim pace').fill('1:50');
-	await page.getByLabel('Bike FTP').fill('280');
+	if (opts.noPower) await page.getByRole('button', { name: 'I have no power data' }).click();
+	else await page.getByLabel('Bike FTP').fill('280');
 	await page.getByLabel('Run threshold').fill('4:25');
 	await page.getByLabel('Body weight').fill('74');
 	await page.getByLabel('Sweat rate').fill('0.9');

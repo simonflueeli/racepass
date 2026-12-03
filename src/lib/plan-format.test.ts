@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { BikeSectionPlan, FuelItem } from '#lib/engine-client.ts';
-import { bikeStartS, fuelTimeLabel, sectionKm, sectionTarget } from './plan-format';
+import {
+	bikeStartS,
+	fuelTimeLabel,
+	fuelTotals,
+	sectionKm,
+	sectionLabelShort,
+	sectionTarget,
+	sectionTargetCompact,
+	sectionTerrain
+} from './plan-format';
 
 const item = (p: Partial<FuelItem>): FuelItem => ({
 	atS: 0,
@@ -42,6 +51,7 @@ describe('section formatting', () => {
 		label: 'Flat',
 		startM: 0,
 		endM: 16901,
+		avgGrade: 0,
 		targetW: 200,
 		capW: null,
 		mode: 'steady',
@@ -63,5 +73,36 @@ describe('section formatting', () => {
 		expect(sectionTarget(s({ mode: 'spin', targetW: null })).text).toBe('spin');
 		expect(sectionTarget(s({})).text).toBe('200 W');
 		expect(sectionTarget(s({ targetW: null, speedKmh: 36.6 })).text).toBe('37 km/h');
+	});
+
+	it('adds the rounded grade to climbs only', () => {
+		const c = s({ kind: 'climb', label: 'Climb 1', avgGrade: 0.061, mode: 'cap', capW: 255 });
+		expect(sectionTerrain(c)).toBe('Climb 1 · 6%');
+		expect(sectionTerrain(s({ avgGrade: 0.01 }))).toBe('Flat');
+		expect(sectionTerrain({ ...c, avgGrade: 0.004 })).toBe('Climb 1');
+		expect(sectionTerrain({ ...c, avgGrade: undefined as unknown as number })).toBe('Climb 1');
+	});
+
+	it('shortens labels and targets for narrow chart sections', () => {
+		const c = s({ kind: 'climb', label: 'Climb 1', mode: 'cap', capW: 255, targetW: null });
+		expect(sectionLabelShort(c)).toBe('C1');
+		expect(sectionLabelShort({ kind: 'descent', label: 'Descent 2' })).toBe('↓2');
+		expect(sectionLabelShort({ kind: 'flat', label: 'Flat' })).toBe('Flat');
+		expect(sectionTargetCompact(c)).toBe('≤255');
+		expect(sectionTargetCompact(s({ targetW: null, speedKmh: 18 }))).toBe('18');
+	});
+});
+
+describe('fuelTotals', () => {
+	it('sums per phase and overall', () => {
+		const t = fuelTotals([
+			item({ leg: 'pre', carbsG: 100, fluidMl: 500 }),
+			item({ leg: 'bike', carbsG: 60, fluidMl: 700, caffeineMg: 75 }),
+			item({ leg: 'bike', carbsG: 25 }),
+			item({ leg: 'run', carbsG: 30, fluidMl: 200 })
+		]);
+		expect(t.bike).toEqual({ carbsG: 85, fluidMl: 700, caffeineMg: 75 });
+		expect(t.all).toEqual({ carbsG: 215, fluidMl: 1400, caffeineMg: 75 });
+		expect(t.pre.carbsG).toBe(100);
 	});
 });

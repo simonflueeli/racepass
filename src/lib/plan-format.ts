@@ -39,3 +39,43 @@ export function sectionTargetShort(s: BikeSectionPlan): SectionTarget {
 	const t = sectionTarget(s);
 	return t.kind === 'cap' && s.capW !== null ? { ...t, text: `≤${Math.round(s.capW)} W` } : t;
 }
+
+/** Terrain column: "Climb 1 · 6%" for climbs (grade is a fraction), the plain label otherwise. */
+export function sectionTerrain(s: Pick<BikeSectionPlan, 'label' | 'kind' | 'avgGrade'>): string {
+	if (s.kind !== 'climb' || typeof s.avgGrade !== 'number') return s.label;
+	const pct = Math.round(s.avgGrade * 100);
+	return pct >= 1 ? `${s.label} · ${pct}%` : s.label;
+}
+
+/** Short chart-strip label for narrow sections: "Climb 2" -> "C2", "Descent" -> "↓", "Rolling" -> "Roll". */
+export function sectionLabelShort(s: Pick<BikeSectionPlan, 'label' | 'kind'>): string {
+	if (s.kind === 'climb') return s.label.replace(/^Climb\s*/, 'C') || 'C';
+	if (s.kind === 'descent') return s.label.replace(/^Descent\s*/, '↓') || '↓';
+	if (s.kind === 'rolling') return 'Roll';
+	return s.label;
+}
+
+/** Target without the unit, for narrow sections: "≤255", "210", "spin". */
+export function sectionTargetCompact(s: BikeSectionPlan): string {
+	return sectionTargetShort(s).text.replace(/ (W|km\/h)$/, '');
+}
+
+export interface FuelTotals {
+	carbsG: number;
+	fluidMl: number;
+	caffeineMg: number;
+}
+
+/** Sums per phase (race morning, bike, run) and overall. */
+export function fuelTotals(items: FuelItem[]): Record<'pre' | 'bike' | 'run' | 'all', FuelTotals> {
+	const zero = (): FuelTotals => ({ carbsG: 0, fluidMl: 0, caffeineMg: 0 });
+	const out = { pre: zero(), bike: zero(), run: zero(), all: zero() };
+	for (const i of items) {
+		for (const t of [out[i.leg], out.all]) {
+			t.carbsG += i.carbsG;
+			t.fluidMl += i.fluidMl;
+			t.caffeineMg += i.caffeineMg;
+		}
+	}
+	return out;
+}

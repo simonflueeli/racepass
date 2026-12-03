@@ -52,10 +52,10 @@ async function setupRace() {
 		id: 'p1',
 		raceId: 'r1',
 		version: 1,
-		engineVersion: '1.0.1',
+		engineVersion: '1.0.2',
 		inputsJson: JSON.stringify({ setup, athlete }),
 		outputJson: JSON.stringify({
-			engineVersion: '1.0.1',
+			engineVersion: '1.0.2',
 			totalS: 18000,
 			rangeS: [17500, 18500],
 			swimS: 2000,

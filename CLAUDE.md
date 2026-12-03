@@ -10,7 +10,7 @@ Collaborative copy: https://claude.ai/artifact/LkvUc52ba5mJhVa3SfkS2z
 
 ## Status
 
-Done: M0 scaffold, landing page, M1 engine (1.0.1), M2 free flow. In progress: M3 accounts,
+Done: M0 scaffold, landing page, M1 engine (1.0.2), M2 free flow. In progress: M3 accounts,
 wiring the free flow to the real engine (the fake fallback in `src/lib/dev/` is to be removed).
 The engine contract is `src/lib/engine/types.ts` + the signatures in `src/lib/engine/index.ts`:
 change it only on purpose, since UI and server code depend on it.

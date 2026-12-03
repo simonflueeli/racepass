@@ -77,6 +77,7 @@ export function longPlan(n: number): ExportPlan {
 			label: `${kind[0].toUpperCase()}${kind.slice(1)} ${i + 1} with a rather long name`,
 			startM: i * len,
 			endM: (i + 1) * len,
+			avgGrade: kind === 'climb' ? 0.06 : kind === 'descent' ? -0.05 : 0.005,
 			targetW: kind === 'climb' || kind === 'descent' ? null : 200 + (i % 7),
 			capW: kind === 'climb' ? 250 + (i % 9) : null,
 			mode: kind === 'climb' ? 'cap' : kind === 'descent' ? 'spin' : 'steady',

@@ -24,5 +24,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 			console.error('session lookup failed', e);
 		}
 	}
-	return resolve(event);
+	const response = await resolve(event);
+	// Public cheer links (pages, .ics and their 404s) are never indexed; errors are never cached.
+	if (event.url.pathname.startsWith('/c/')) {
+		response.headers.set('x-robots-tag', 'noindex');
+		if (response.status >= 400) response.headers.set('cache-control', 'no-store');
+	}
+	return response;
 };

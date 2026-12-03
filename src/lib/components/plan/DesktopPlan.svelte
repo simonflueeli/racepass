@@ -1,4 +1,6 @@
 <script lang="ts">
+	import CheerControl from './CheerControl.svelte';
+	import type { CheerView } from '#lib/cheer-format.ts';
 	import { resolve } from '$app/paths';
 	import BikeProfile from '#lib/components/plan/BikeProfile.svelte';
 	import SplitBar from '#lib/components/app/SplitBar.svelte';
@@ -6,7 +8,14 @@
 	import { formatDate, formatDuration, formatHM, formatKm, formatPace } from '#lib/format.ts';
 	import type { FullPlanData } from '#lib/server/plans.ts';
 
-	let { data }: { data: FullPlanData } = $props();
+	let { data, cheer }: { data: FullPlanData; cheer: CheerView } = $props();
+
+	const cheerSpots = $derived(data.plan.cheer);
+	const summary = $derived(
+		cheerSpots.length
+			? `Family sees where to stand and when you'll pass: ${cheerSpots[0].label.toLowerCase()} ${cheerSpots[0].clockTime}, finish ${cheerSpots[cheerSpots.length - 1].clockTime}.`
+			: "Family sees where to stand and when you'll pass."
+	);
 
 	const p = $derived(data.plan);
 	let loop = $state(1);
@@ -215,13 +224,6 @@
 				Full fuel plan
 			</a>
 		</div>
-		<div class="rounded-[20px] bg-ink p-[18px] text-white">
-			<span class="text-[11px] font-bold tracking-[0.07em] text-accent-soft uppercase">
-				Cheer link
-			</span>
-			<p class="mt-2 text-sm leading-normal">
-				Family will see where to stand and when you pass. Coming soon.
-			</p>
-		</div>
+		<CheerControl raceId={data.race.id} {cheer} mode="card" {summary} />
 	</aside>
 </main>

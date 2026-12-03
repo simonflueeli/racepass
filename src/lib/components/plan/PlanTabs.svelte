@@ -42,9 +42,9 @@
 		>
 			Fuel
 		</a>
-		<span class="{tabBase} {off} opacity-60" aria-disabled="true" title="Coming soon">
+		<a href="{resolve('/races/[id]/plan', { id: raceId })}#cheer" class="{tabBase} {off}">
 			Cheer link
-		</span>
+		</a>
 		<span class="{tabBase} {off} opacity-60" aria-disabled="true" title="Coming soon">Review</span>
 	</div>
 	<div class="flex items-center gap-2.5">
@@ -55,12 +55,11 @@
 		>
 			Export PDF &amp; sticker · Coming soon
 		</button>
-		<button
-			type="button"
-			disabled
-			class="h-11 rounded-xl bg-accent px-4 text-sm font-bold disabled:opacity-50"
+		<a
+			href="{resolve('/races/[id]/plan', { id: raceId })}#cheer"
+			class="flex h-11 items-center rounded-xl bg-accent px-4 text-sm font-bold text-ink no-underline"
 		>
-			Share cheer link · Coming soon
-		</button>
+			Share cheer link
+		</a>
 	</div>
 </nav>

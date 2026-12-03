@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 
-	let { raceId, active }: { raceId: string; active: 'plan' | 'fuel' } = $props();
+	let { raceId, active }: { raceId: string; active: 'plan' | 'fuel' | 'export' } = $props();
 
 	const tabBase = 'py-2.5 text-sm no-underline';
 	const on = 'font-semibold border-b-2 border-accent';
@@ -48,13 +48,16 @@
 		<span class="{tabBase} {off} opacity-60" aria-disabled="true" title="Coming soon">Review</span>
 	</div>
 	<div class="flex items-center gap-2.5">
-		<button
-			type="button"
-			disabled
-			class="h-11 rounded-xl border border-line bg-card px-4 text-sm font-semibold disabled:opacity-50"
+		<a
+			href={resolve('/races/[id]/export', { id: raceId })}
+			class="flex h-11 items-center rounded-xl border px-4 text-sm font-semibold no-underline {active ===
+			'export'
+				? 'border-ink bg-ink text-white'
+				: 'border-line bg-card'}"
+			aria-current={active === 'export' ? 'page' : undefined}
 		>
-			Export PDF &amp; sticker · Coming soon
-		</button>
+			Export PDF &amp; sticker
+		</a>
 		<button
 			type="button"
 			disabled

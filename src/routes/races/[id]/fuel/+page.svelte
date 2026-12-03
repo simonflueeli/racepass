@@ -46,13 +46,12 @@
 			</p>
 
 			<div class="mt-auto px-4 pt-3 pb-7">
-				<button
-					type="button"
-					disabled
-					class="flex h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-accent text-[15px] font-bold text-ink disabled:opacity-50"
+				<a
+					href={resolve('/races/[id]/export', { id: data.race.id })}
+					class="flex h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-accent text-[15px] font-bold text-ink no-underline"
 				>
-					Print top-tube sticker <span class="text-[11px] font-medium">· Coming soon</span>
-				</button>
+					Print top-tube sticker
+				</a>
 			</div>
 		</AppShell>
 	</div>

@@ -7,9 +7,16 @@ async function signIn(page: Page, email: string) {
 	await page.getByLabel('Email').fill(email);
 	await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
 	await expect(page).toHaveURL(/\/login\/check-email/);
-	const res = await page.request.get(`/api/dev/outbox?to=${encodeURIComponent(email)}`);
-	const { items } = (await res.json()) as { items: { url: string }[] };
-	await page.goto(items[items.length - 1].url);
+	let link = '';
+	await expect
+		.poll(async () => {
+			const res = await page.request.get(`/api/dev/outbox?to=${encodeURIComponent(email)}`);
+			const { items } = (await res.json()) as { items: { url: string }[] };
+			link = items[items.length - 1]?.url ?? '';
+			return link;
+		})
+		.not.toBe('');
+	await page.goto(link);
 	await page.waitForURL(/\/races$/);
 }
 
@@ -35,9 +42,16 @@ async function saveFixtureRace(page: Page) {
 	const email = `plan-${Date.now()}@example.com`;
 	await page.getByLabel('Email').fill(email);
 	await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
-	const res = await page.request.get(`/api/dev/outbox?to=${encodeURIComponent(email)}`);
-	const { items } = (await res.json()) as { items: { url: string }[] };
-	await page.goto(items[items.length - 1].url);
+	let link = '';
+	await expect
+		.poll(async () => {
+			const res = await page.request.get(`/api/dev/outbox?to=${encodeURIComponent(email)}`);
+			const { items } = (await res.json()) as { items: { url: string }[] };
+			link = items[items.length - 1]?.url ?? '';
+			return link;
+		})
+		.not.toBe('');
+	await page.goto(link);
 	await expect(page).toHaveURL(/\/races\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 	return page.url().split('/').pop()!;
 }
@@ -80,7 +94,7 @@ test('locked, then full plan, fuel plan and desktop layout after a (dev) grant',
 	await page.goto(`/races/${raceId}`);
 	await expect(page.getByRole('link', { name: 'Race plan' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Fuel plan' })).toBeVisible();
-	await expect(page.getByRole('button', { name: /Cheer link/ })).toBeDisabled();
+	await expect(page.getByRole('button', { name: /Cheer link/ })).toBeEnabled();
 	await page.screenshot({ path: 'test-results/race-pass-390.png', fullPage: true });
 
 	// API
@@ -107,7 +121,7 @@ test('locked, then full plan, fuel plan and desktop layout after a (dev) grant',
 	await expect(climb1).toContainText(/cap \d+ W/);
 	await expect(mobile.getByTestId('run-block')).toHaveCount(3);
 	await expect(mobile.getByTestId('loop-note')).toContainText('Loop 2');
-	await expect(mobile.getByRole('button', { name: /Share cheer link/ })).toBeDisabled();
+	await expect(mobile.getByRole('button', { name: /Share cheer link/ })).toBeEnabled();
 	await page.screenshot({ path: 'test-results/plan-390.png', fullPage: true });
 
 	// Fuel plan.

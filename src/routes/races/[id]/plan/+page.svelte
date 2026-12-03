@@ -4,6 +4,7 @@
 	import AppShell from '#lib/components/app/AppShell.svelte';
 	import PredictionSummary from '#lib/components/app/PredictionSummary.svelte';
 	import BikeCard from '#lib/components/plan/BikeCard.svelte';
+	import CheerControl from '#lib/components/plan/CheerControl.svelte';
 	import DesktopPlan from '#lib/components/plan/DesktopPlan.svelte';
 	import LockedPlan from '#lib/components/plan/LockedPlan.svelte';
 	import PlanTabs from '#lib/components/plan/PlanTabs.svelte';
@@ -52,14 +53,12 @@
 				>
 					Fuel plan
 				</a>
-				<button
-					type="button"
-					disabled
-					class="flex h-[54px] flex-col items-center justify-center rounded-2xl bg-ink px-2 text-[15px] leading-tight font-bold text-white disabled:opacity-50"
-				>
-					Share cheer link
-					<span class="text-[11px] font-medium">Coming soon</span>
-				</button>
+				<CheerControl
+					raceId={data.race.id}
+					cheer={data.cheer}
+					mode="dialog"
+					class="flex h-[54px] items-center justify-center rounded-2xl bg-ink px-2 text-[15px] leading-tight font-bold text-white"
+				/>
 			</div>
 		</AppShell>
 	</div>
@@ -67,6 +66,6 @@
 	<!-- Desktop layout -->
 	<div class="hidden min-h-dvh bg-ground text-ink lg:block">
 		<PlanTabs raceId={data.race.id} active="plan" />
-		<DesktopPlan {data} />
+		<DesktopPlan {data} cheer={data.cheer} />
 	</div>
 {/if}

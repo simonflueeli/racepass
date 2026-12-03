@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import AppShell from '#lib/components/app/AppShell.svelte';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
+	import CheerControl from '#lib/components/plan/CheerControl.svelte';
 	import Cta from '#lib/components/app/Cta.svelte';
 	import LockedTeaser from '#lib/components/app/LockedTeaser.svelte';
 	import PredictionSummary from '#lib/components/app/PredictionSummary.svelte';
@@ -117,7 +118,7 @@
 				Fuel plan
 			</a>
 			<div class="grid grid-cols-2 gap-2.5">
-				{#each ['Export', 'Cheer link'] as soon (soon)}
+				{#each ['Export'] as soon (soon)}
 					<button
 						type="button"
 						disabled
@@ -126,6 +127,13 @@
 						{soon} <span class="text-[11px] font-medium">· Coming soon</span>
 					</button>
 				{/each}
+				<CheerControl
+					raceId={data.race.id}
+					cheer={data.cheer}
+					mode="dialog"
+					label="Cheer link"
+					class="h-12 rounded-2xl border border-line bg-card text-sm font-semibold"
+				/>
 			</div>
 		</nav>
 	{:else}

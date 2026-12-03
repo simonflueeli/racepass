@@ -7,6 +7,7 @@ import { hasRaceAccess } from '#lib/server/entitlements.ts';
 import { aidStationsFor, latestPlan, profileKey, readCourse } from '#lib/server/races.ts';
 import { sampleElevation } from '#lib/spark.ts';
 import { freePrediction } from '#lib/server/plans.ts';
+import { loadCheerView } from '#lib/server/cheer.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const user = requireUserOrLogin(event);
@@ -24,6 +25,7 @@ export const load: PageServerLoad = async (event) => {
 			startTime: race.startTime
 		},
 		hasAccess: await hasRaceAccess(db, user.id, race.id),
+		cheer: await loadCheerView(db, user, race.id, event.url.origin),
 		// Free fields only: the stored row may hold a full plan (never send it from here).
 		prediction: freePrediction(JSON.parse(plan.outputJson) as Prediction),
 		planVersion: plan.version,

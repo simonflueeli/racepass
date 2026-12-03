@@ -81,7 +81,7 @@ export function freePrediction(o: Prediction): Prediction {
 	};
 }
 
-function isFullPlan(o: unknown): o is RacePlan {
+export function isFullPlan(o: unknown): o is RacePlan {
 	return typeof o === 'object' && o !== null && 'bike' in o && 'fuel' in o && 'run' in o;
 }
 

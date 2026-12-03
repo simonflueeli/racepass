@@ -127,7 +127,7 @@ Prices approximate from memory — verify before launch.
 | Language | TypeScript everywhere | Engine shared by browser and Worker | Free |
 | Framework | SvelteKit + `@sveltejs/adapter-cloudflare` | SSR for landing/cheer (previews, SEO), small bundles, form actions | Free |
 | Styling | Tailwind CSS v4 with mockup tokens | ground #F3F3EF, ink #0E1116, accent #FF5A1F, swim #2F6BFF; Archivo (condensed, 72% stretch) for numbers, Inter for text | Free |
-| PWA | Manifest + service worker (vite-plugin-pwa) | Home-screen install, offline race day | Free |
+| PWA | `static/manifest.webmanifest` + SvelteKit's built-in service worker (`src/service-worker/`, rules in `src/lib/sw/policy.ts`) | Home-screen install, offline race day | Free |
 | Hosting/API | Cloudflare Workers (assets + SSR + API in one Worker) | Free tier allows commercial use | Free → $5/mo Workers Paid at launch |
 | Database | Cloudflare D1 + Drizzle ORM | Relational, typed migrations, zero ops | Included |
 | Files | Cloudflare R2 | GPX, course JSON, opt-in .FIT; no egress fees | 10 GB free |
@@ -192,7 +192,7 @@ Paid access rule: full plan only if an active entitlement for that race_id exist
 - **Auth:** HttpOnly cookies; SvelteKit CSRF protection; magic links 15 min, single use; rate limits on sign-in and /api/predict.
 - **Uploads:** GPX ≤ 10 MB parsed in browser; server accepts the processed profile (Zod, capped point count) + raw file for storage.
 - **Performance:** prediction < 2 s on mid-range phone; landing LCP < 2 s on 4G; < 200 KB JS on first app load.
-- **Offline:** plan, fuel and exports cached by service worker.
+- **Offline:** the service worker precaches the build (incl. the lazy export chunks) and the export fonts; race pages (`/races`, `/races/[id]`, plan, fuel, export + their `__data.json`) are network-first with a per-URL copy used only when the network fails. Never cached: `/api/*`, `/login`, `/account`, `/c/*`, `/pass*`, non-GET. The page copies are cleared on sign-in, sign-out and account deletion. New versions take over at the next navigation; old build caches go once cached pages were refreshed.
 - **Reliability:** deterministic, versioned engine (`engine_version` per plan); recompute creates a new version.
 - **Accessibility:** 4.5:1 contrast, real buttons/labels, 44 px targets.
 - **Ops:** Sentry; D1 Time Travel (30 days); preview env per PR; deploy main after tests.

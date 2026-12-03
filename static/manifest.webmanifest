@@ -1,0 +1,28 @@
+{
+	"name": "Pacecard",
+	"short_name": "Pacecard",
+	"description": "Your triathlon race plan: finish time, bike power, run pacing and fuel, also offline on race day.",
+	"id": "/",
+	"start_url": "/races",
+	"scope": "/",
+	"display": "standalone",
+	"orientation": "portrait",
+	"background_color": "#F3F3EF",
+	"theme_color": "#F3F3EF",
+	"icons": [
+		{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+		{ "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+		{
+			"src": "/icons/maskable-192.png",
+			"sizes": "192x192",
+			"type": "image/png",
+			"purpose": "maskable"
+		},
+		{
+			"src": "/icons/maskable-512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
+		}
+	]
+}

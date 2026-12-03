@@ -8,8 +8,11 @@
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare"
 	},
-	"workers_dev": true,
-	"preview_urls": true,
+	// Off on purpose: workers.dev and preview URLs would serve this Worker with the production D1,
+	// R2 and secrets. To get a staging copy later, add an `env.staging` block with its own
+	// name, D1/R2 ids and secrets (see README, "Staging later"), then set workers_dev there.
+	"workers_dev": false,
+	"preview_urls": false,
 	"d1_databases": [
 		{
 			"binding": "DB",

@@ -8,7 +8,9 @@ import { weatherUserAgent } from './met.ts';
 
 export function runWeatherJobWithEnv(
 	origin: string,
-	overrides: Partial<Pick<WeatherJobDeps, 'fetchFn' | 'raceIds' | 'refresh' | 'now'>> = {}
+	overrides: Partial<
+		Pick<WeatherJobDeps, 'fetchFn' | 'raceIds' | 'refresh' | 'now' | 'emailsEnabled'>
+	> = {}
 ) {
 	const env = getEnv();
 	return runWeatherJob({

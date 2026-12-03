@@ -39,11 +39,20 @@ export default {
 		const tokens = (globalThis.__pacecardCronTokens ??= new Set());
 		const token = crypto.randomUUID() + crypto.randomUUID();
 		tokens.add(token);
+		// Placeholder origin only routes the request inside the isolate; without the real public
+		// origin the job must not send emails (their links would be broken).
 		let origin = 'https://pacecard.internal';
+		let noOrigin = true;
 		try {
-			if (env.BETTER_AUTH_URL) origin = new URL(env.BETTER_AUTH_URL).origin;
+			if (env.BETTER_AUTH_URL) {
+				origin = new URL(env.BETTER_AUTH_URL).origin;
+				noOrigin = false;
+			}
 		} catch {
-			// keep the placeholder origin
+			// invalid URL: handled like a missing one
+		}
+		if (noOrigin) {
+			console.error('pacecard cron: BETTER_AUTH_URL is missing or invalid; weather emails will be skipped (forecast still runs)');
 		}
 		const run = sveltekit
 			.fetch(
@@ -52,6 +61,7 @@ export default {
 					// Same-origin JSON request, so SvelteKit's CSRF check lets it through.
 					headers: {
 						'x-pacecard-cron': token,
+						...(noOrigin ? { 'x-pacecard-no-origin': '1' } : {}),
 						origin,
 						'content-type': 'application/json'
 					},

@@ -1,6 +1,6 @@
 /** Race persistence: D1 rows + R2 objects. Every query is scoped by user_id. */
 import { error } from '@sveltejs/kit';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, count, desc, eq, inArray } from 'drizzle-orm';
 import type { D1Db, Db } from './db/index';
 import * as t from './db/schema';
 import { ENGINE_VERSION } from '#lib/engine/index.ts';
@@ -23,6 +23,9 @@ export interface PlanInputs {
 }
 
 const enc = new TextEncoder();
+
+/** Most saved races per account (deleted races do not count). */
+export const MAX_RACES_PER_USER = 25;
 
 export const gpxKey = (userId: string, courseId: string) =>
 	`users/${userId}/courses/${courseId}.gpx`;
@@ -61,10 +64,21 @@ export async function createRace(
 		if (f && enc.encode(f.text).byteLength > MAX_GPX_BYTES)
 			error(413, 'GPX file is larger than 10 MB');
 	}
+	const owned = await db.select({ n: count() }).from(t.race).where(eq(t.race.userId, userId)).get();
+	if ((owned?.n ?? 0) >= MAX_RACES_PER_USER) {
+		error(
+			409,
+			`You have reached the limit of ${MAX_RACES_PER_USER} saved races. Delete an old race to save a new one.`
+		);
+	}
 	// Never trust a client-computed profile: analyse the raw GPX here.
 	const bike = parseCourseOrThrow(input.bikeGpx.text, 'Bike course', input.bikeLoops);
 	const run = input.runGpx ? parseCourseOrThrow(input.runGpx.text, 'Run course') : null;
-	if (input.aidStations) bike.aidStations = input.aidStations;
+	if (input.aidStations) {
+		const problem = validateAidStations(input.aidStations, bike.distanceM);
+		if (problem) error(400, `Bike aid stations: ${problem}`);
+		bike.aidStations = input.aidStations;
+	}
 
 	const dist = raceDistances(input.race);
 	if (!dist) error(400, 'Race distances are incomplete');

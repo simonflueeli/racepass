@@ -372,3 +372,46 @@ describe('weather job: windows, cache and MET errors', () => {
 		expect(checks).toHaveLength(0);
 	});
 });
+
+describe('weather job: caps', () => {
+	it('processes paid races first, then by date, and leaves the rest for the next run', async () => {
+		await seedUser(db, 'u2');
+		// Free races on earlier dates would starve the paid one without the ordering.
+		await addRace(db, objects, { id: 'free1', date: '2027-06-10' });
+		await addRace(db, objects, { id: 'free2', date: '2027-06-11', userId: 'u2' });
+		await addRace(db, objects, { id: 'paid', date: '2027-06-14' });
+		await grant(db, 'paid');
+		const res = await runWeatherJob(deps({ maxRaces: 2 }));
+		expect(res.races.map((r) => r.raceId)).toEqual(['paid', 'free1']);
+		expect(res.skippedRaces).toBe(1);
+		expect(res.budgetStop).toBe(false);
+	});
+
+	it('stops near the subrequest budget', async () => {
+		for (const id of ['a', 'b', 'c']) await addRace(db, objects, { id, date: '2027-06-14' });
+		const res = await runWeatherJob(deps({ subrequestBudget: 40 }));
+		expect(res.races.length).toBeLessThan(3);
+		expect(res.skippedRaces).toBe(3 - res.races.length);
+		expect(res.budgetStop).toBe(true);
+	});
+
+	it('makes no MET request beyond the location cap, using cached data only', async () => {
+		await addRace(db, objects, { id: 'a', date: '2027-06-14', lat: 47.1 });
+		await addRace(db, objects, { id: 'b', date: '2027-06-14', lat: 48.1 });
+		const res = await runWeatherJob(deps({ maxLocations: 1 }));
+		expect(res.fetches).toBe(1);
+		expect(res.skippedLocations).toBe(1);
+		expect(res.races.find((r) => r.raceId === 'b')!.outcome).toBe('no-forecast');
+	});
+});
+
+describe('weather job: no public origin', () => {
+	it('still applies the forecast but sends no email and claims no slot', async () => {
+		await addRace(db, objects, { id: 'r1', date: '2027-06-14' });
+		const res = await runWeatherJob(deps({ emailsEnabled: false }));
+		expect(res.races).toEqual([{ raceId: 'r1', outcome: 'applied' }]);
+		expect(res.plansUpdated).toBe(1);
+		expect(sent).toHaveLength(0);
+		expect(await db.select().from(t.weatherEmail)).toHaveLength(0);
+	});
+});

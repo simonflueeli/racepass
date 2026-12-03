@@ -6,6 +6,8 @@
  * isolate can read that set, so no shared secret is needed.
  */
 export const CRON_HEADER = 'x-pacecard-cron';
+/** Set by the scheduled handler when BETTER_AUTH_URL is missing: the origin is a placeholder. */
+export const CRON_NO_ORIGIN_HEADER = 'x-pacecard-no-origin';
 const KEY = '__pacecardCronTokens';
 
 export function isCronRequest(request: Request): boolean {

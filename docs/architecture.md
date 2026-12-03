@@ -139,7 +139,7 @@ Prices approximate from memory — verify before launch.
 | Map | MapLibre GL JS + OpenFreeMap | No key, no fees | Free |
 | GPX | Own parser (DOMParser) in engine | Simple XML, no dependency | Free |
 | .FIT | `@garmin/fitsdk` in browser | Official decoder, multisport | Free |
-| PDF/images | SVG layouts → pdf-lib + svg2pdf.js; canvas → PNG | Exact mm sizes, no server cost | Free |
+| PDF/images | Pure layout functions → display list (mm/px) → pdf-lib + @pdf-lib/fontkit (embedded Latin-subset TTFs) / canvas → PNG; loaded lazily on export | Exact mm sizes, real text, no server cost | Free |
 | Charts | Plain SVG components | Match the mockups | Free |
 | Validation | Zod | Shared API + engine schemas | Free |
 | Tests | Vitest, Playwright | Engine fixture tests | Free |

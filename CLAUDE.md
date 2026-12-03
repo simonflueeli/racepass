@@ -32,7 +32,7 @@ change it only on purpose, since UI and server code depend on it.
 - Cloudflare D1 via Drizzle ORM; R2 for files; Cron Triggers for race-week weather
 - Better Auth (magic link + Google), Resend for email
 - Stripe Checkout + Stripe Tax for Race Pass €19 / Season Pass €49 (we handle VAT filing ourselves)
-- Tailwind CSS v4; MapLibre + OpenFreeMap; @garmin/fitsdk; pdf-lib + svg2pdf.js
+- Tailwind CSS v4; MapLibre + OpenFreeMap; @garmin/fitsdk; pdf-lib + @pdf-lib/fontkit (client-side exports)
 - Vitest + Playwright; GitHub Actions → Wrangler
 
 ## Conventions

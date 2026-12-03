@@ -39,9 +39,12 @@ async function saveFixtureRace(page: Page) {
 	await expect(page.getByTestId('finish-time')).toHaveText(/^\d:\d\d:\d\d$/);
 	await page.getByRole('button', { name: 'Save race' }).click();
 	await expect(page).toHaveURL(/\/login\?next=/);
+	// Let the login page hydrate first, or the typed email can be reset before the submit.
+	await page.waitForLoadState('networkidle');
 	const email = `plan-${Date.now()}@example.com`;
 	await page.getByLabel('Email').fill(email);
 	await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+	await expect(page).toHaveURL(/\/login\/check-email/);
 	let link = '';
 	await expect
 		.poll(async () => {
@@ -132,7 +135,10 @@ test('locked, then full plan, fuel plan and desktop layout after a (dev) grant',
 	await expect(page.getByTestId('fuel-tile-sodium')).toContainText('700');
 	await expect(page.locator('[data-testid="fuel-row"][data-aid="true"]').first()).toBeVisible();
 	await expect(page.getByTestId('fuel-row').filter({ hasText: '−3:00' })).toBeVisible();
-	await expect(page.getByRole('button', { name: /Print top-tube sticker/ })).toBeDisabled();
+	await expect(page.getByRole('link', { name: 'Print top-tube sticker' })).toHaveAttribute(
+		'href',
+		`/races/${raceId}/export`
+	);
 	await page.screenshot({ path: 'test-results/fuel-390.png', fullPage: true });
 
 	// No eating item sits on a climb (bike leg distance matches section ranges within a loop).

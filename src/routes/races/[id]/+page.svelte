@@ -118,15 +118,12 @@
 				Fuel plan
 			</a>
 			<div class="grid grid-cols-2 gap-2.5">
-				{#each ['Export'] as soon (soon)}
-					<button
-						type="button"
-						disabled
-						class="h-12 rounded-2xl border border-line bg-card text-sm font-semibold text-muted disabled:cursor-not-allowed"
-					>
-						{soon} <span class="text-[11px] font-medium">· Coming soon</span>
-					</button>
-				{/each}
+				<a
+					href={resolve('/races/[id]/export', { id: data.race.id })}
+					class="flex h-12 items-center justify-center rounded-2xl border border-line bg-card text-sm font-semibold no-underline"
+				>
+					Export
+				</a>
 				<CheerControl
 					raceId={data.race.id}
 					cheer={data.cheer}

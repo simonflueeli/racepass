@@ -46,7 +46,16 @@
 				<TransitionCard {data} />
 			</section>
 
-			<div class="mt-auto grid grid-cols-2 gap-2 px-4 pt-3.5 pb-7">
+			<div class="px-4 pt-3.5">
+				<a
+					href={resolve('/races/[id]/export', { id: data.race.id })}
+					class="flex h-12 items-center justify-center rounded-2xl border border-line bg-card text-sm font-semibold no-underline"
+				>
+					Export stickers, wallpaper &amp; PDF
+				</a>
+			</div>
+
+			<div class="mt-auto grid grid-cols-2 gap-2 px-4 pt-2 pb-7">
 				<a
 					href={resolve('/races/[id]/fuel', { id: data.race.id })}
 					class="flex h-[54px] items-center justify-center rounded-2xl bg-accent text-[15px] font-bold text-ink no-underline"

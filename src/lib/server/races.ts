@@ -17,6 +17,7 @@ import { MAX_GPX_BYTES, courseFromText, raceDistances } from '#lib/plan-flow.ts'
 import { validateAidStations } from '#lib/aid-stations.ts';
 import type { CreateRaceInput, PatchRaceInput } from '#lib/race-schema.ts';
 import { logEvent } from '#lib/error-log.ts';
+import { MAX_FIT_FILES } from '#lib/review/limits.ts';
 
 export interface PlanInputs {
 	setup: RaceSetup;
@@ -32,9 +33,16 @@ export const gpxKey = (userId: string, courseId: string) =>
 	`users/${userId}/courses/${courseId}.gpx`;
 export const profileKey = (userId: string, courseId: string) =>
 	`users/${userId}/courses/${courseId}.json`;
-/** Opt-in copy of the original .FIT file of a race review (M7). */
-export const fitKey = (userId: string, raceId: string) =>
-	`users/${userId}/races/${raceId}/activity.fit`;
+export { MAX_FIT_FILES };
+/**
+ * Opt-in copy of an original .FIT file of a race review (M7). Slot 1 keeps the key of the single
+ * file kept before several files were allowed; slots 2–3 add a suffix.
+ */
+export const fitKey = (userId: string, raceId: string, slot = 1) =>
+	`users/${userId}/races/${raceId}/activity${slot > 1 ? `-${slot}` : ''}.fit`;
+/** Every possible .FIT key of a race (deletion does not need to read the rows first). */
+export const fitKeys = (userId: string, raceId: string) =>
+	Array.from({ length: MAX_FIT_FILES }, (_, i) => fitKey(userId, raceId, i + 1));
 
 function parseCourseOrThrow(text: string, what: string, loops?: number | null): Course {
 	try {
@@ -143,6 +151,9 @@ export async function createRace(
 			sweatLPerH: inputs.sweatLPerH,
 			salty: inputs.salty,
 			cdaFactor: inputs.cdaFactor ?? null,
+			carbsFactor: inputs.carbsFactor ?? null,
+			fluidFactor: inputs.fluidFactor ?? null,
+			runHoldBack: inputs.runHoldBack ?? null,
 			updatedAt: now
 		};
 		const stations = toStationRows(bikeId, bike.aidStations);
@@ -334,8 +345,8 @@ export async function deleteRace(
 	]);
 	await deleteKeys(files, [
 		...ids.flatMap((id) => [gpxKey(userId, id), profileKey(userId, id)]),
-		// Review rows cascade with the race; the opt-in .FIT copy is removed here.
-		fitKey(userId, r.id)
+		// Review rows cascade with the race; the opt-in .FIT copies are removed here.
+		...fitKeys(userId, r.id)
 	]);
 }
 
@@ -433,6 +444,7 @@ export async function exportUserData(db: D1Db, files: R2Bucket, userId: string) 
 			email: t.user.email,
 			emailVerified: t.user.emailVerified,
 			weatherEmails: t.user.weatherEmails,
+			reviewEmails: t.user.reviewEmails,
 			createdAt: t.user.createdAt
 		})
 		.from(t.user)
@@ -447,20 +459,29 @@ export async function exportUserData(db: D1Db, files: R2Bucket, userId: string) 
 	const courseIds = courses.map((c) => c.id);
 	const some = <T>(ids: string[], q: (ids: string[]) => Promise<T[]>) =>
 		ids.length ? q(ids) : Promise.resolve([] as T[]);
-	const [aid, plans, cheer, results, weather, weatherEmails] = await Promise.all([
-		some(courseIds, (ids) =>
-			db.select().from(t.aidStation).where(inArray(t.aidStation.courseId, ids))
-		),
-		some(raceIds, (ids) => db.select().from(t.plan).where(inArray(t.plan.raceId, ids))),
-		some(raceIds, (ids) => db.select().from(t.cheerLink).where(inArray(t.cheerLink.raceId, ids))),
-		some(raceIds, (ids) => db.select().from(t.raceResult).where(inArray(t.raceResult.raceId, ids))),
-		some(raceIds, (ids) =>
-			db.select().from(t.weatherCheck).where(inArray(t.weatherCheck.raceId, ids))
-		),
-		some(raceIds, (ids) =>
-			db.select().from(t.weatherEmail).where(inArray(t.weatherEmail.raceId, ids))
-		)
-	]);
+	const [aid, plans, cheer, results, weather, weatherEmails, keptFiles, reviewEmails] =
+		await Promise.all([
+			some(courseIds, (ids) =>
+				db.select().from(t.aidStation).where(inArray(t.aidStation.courseId, ids))
+			),
+			some(raceIds, (ids) => db.select().from(t.plan).where(inArray(t.plan.raceId, ids))),
+			some(raceIds, (ids) => db.select().from(t.cheerLink).where(inArray(t.cheerLink.raceId, ids))),
+			some(raceIds, (ids) =>
+				db.select().from(t.raceResult).where(inArray(t.raceResult.raceId, ids))
+			),
+			some(raceIds, (ids) =>
+				db.select().from(t.weatherCheck).where(inArray(t.weatherCheck.raceId, ids))
+			),
+			some(raceIds, (ids) =>
+				db.select().from(t.weatherEmail).where(inArray(t.weatherEmail.raceId, ids))
+			),
+			some(raceIds, (ids) =>
+				db.select().from(t.reviewFile).where(inArray(t.reviewFile.raceId, ids))
+			),
+			some(raceIds, (ids) =>
+				db.select().from(t.reviewEmail).where(inArray(t.reviewEmail.raceId, ids))
+			)
+		]);
 	const entitlements = await db
 		.select()
 		.from(t.entitlement)
@@ -472,14 +493,19 @@ export async function exportUserData(db: D1Db, files: R2Bucket, userId: string) 
 		.where(eq(t.account.userId, userId));
 	const gpx: Record<string, string | null> = {};
 	for (const c of courses) gpx[c.id] = (await (await files.get(c.r2GpxKey))?.text()) ?? null;
-	// Opt-in .FIT copies (M7), base64 so the export stays one JSON file.
-	const activityFiles: Record<string, { fileName: string | null; base64: string } | null> = {};
-	for (const r of results) {
-		if (!r.r2FitKey) continue;
-		const obj = await files.get(r.r2FitKey);
-		activityFiles[r.raceId] = obj
-			? { fileName: r.fileName, base64: toBase64(new Uint8Array(await obj.arrayBuffer())) }
-			: null;
+	// Opt-in .FIT copies (M7, up to 3 per race), base64 so the export stays one JSON file.
+	const activityFiles: Record<
+		string,
+		{ slot: number; fileName: string | null; sport: string | null; base64: string | null }[]
+	> = {};
+	for (const f of [...keptFiles].sort((a, b) => a.slot - b.slot)) {
+		const obj = await files.get(f.r2Key);
+		(activityFiles[f.raceId] ??= []).push({
+			slot: f.slot,
+			fileName: f.fileName,
+			sport: f.sport,
+			base64: obj ? toBase64(new Uint8Array(await obj.arrayBuffer())) : null
+		});
 	}
 	return {
 		exportedAt: new Date().toISOString(),
@@ -496,6 +522,7 @@ export async function exportUserData(db: D1Db, files: R2Bucket, userId: string) 
 		raceResults: results,
 		activityFiles,
 		calibration,
+		reviewEmails,
 		weatherChecks: weather,
 		weatherEmails
 	};

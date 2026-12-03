@@ -1,4 +1,5 @@
 import { config, type DistanceCategory } from './config';
+import { carbsFactorOf, fluidFactorOf } from './factors';
 import { distanceAt, timeAt, type RunSim } from './run';
 import type { AidStation, AthleteInputs, FuelItem, Section } from './types';
 
@@ -37,13 +38,18 @@ const round5 = (v: number) => Math.round(v / 5) * 5;
 const km = (m: number) => Math.round(m / 1000);
 
 /**
- * Fluid per hour: 80% of the sweat loss, which grows in heat above `sweatHeatThresholdC`; never
- * more than the entered sweat rate (F8) nor the 800 ml/h cap.
+ * Fluid per hour: 80% of the sweat loss (× the calibrated `fluidFactor`), which grows in heat above
+ * `sweatHeatThresholdC`; never more than the entered sweat rate (F8) nor the 800 ml/h cap.
  */
-export function fluidRateMlPerH(sweatLPerH: number, tempC: number = F.sweatHeatThresholdC): number {
+export function fluidRateMlPerH(
+	sweatLPerH: number,
+	tempC: number = F.sweatHeatThresholdC,
+	fluidFactor = 1
+): number {
 	const heat = 1 + Math.max(0, tempC - F.sweatHeatThresholdC) * F.sweatHeatPerDegC;
 	const sweatMl = sweatLPerH * 1000;
-	const ml = Math.min(sweatMl * heat * F.fluidReplaceFraction, sweatMl, F.maxFluidMlPerH);
+	const replace = F.fluidReplaceFraction * fluidFactorOf({ fluidFactor });
+	const ml = Math.min(sweatMl * heat * replace, sweatMl, F.maxFluidMlPerH);
 	return Math.max(0, Math.round(ml / F.fluidRoundMl) * F.fluidRoundMl);
 }
 
@@ -56,8 +62,11 @@ interface Slot {
 export function buildFuel(i: FuelInput): FuelPlan {
 	const hasPower = i.athlete.ftpW !== null && i.athlete.ftpW > 0;
 	const ifAdj = hasPower ? ((i.factor - i.baseFactor) / 0.1) * F.carbsPerIfStepG : 0;
-	const carbsGPerH = Math.max(0, round5(F.bikeCarbsGPerH[i.cat] + ifAdj));
-	const fluidMlPerH = fluidRateMlPerH(i.athlete.sweatLPerH, i.tempC);
+	const carbsGPerH = Math.max(
+		0,
+		round5((F.bikeCarbsGPerH[i.cat] + ifAdj) * carbsFactorOf(i.athlete))
+	);
+	const fluidMlPerH = fluidRateMlPerH(i.athlete.sweatLPerH, i.tempC, fluidFactorOf(i.athlete));
 	const sodiumMgPerH = i.athlete.salty ? F.sodiumSaltyMgPerH : F.sodiumMgPerH;
 	const fluidFor = (s: number) =>
 		Math.round((fluidMlPerH * Math.max(0, s)) / 3600 / F.fluidRoundMl) * F.fluidRoundMl;

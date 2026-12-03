@@ -80,7 +80,16 @@
 
 	// ---- Calibration ----
 	const suggestions = $derived(result.calibration.suggestions);
-	let chosen = $state<Record<CalibrationKey, boolean>>({ swim: true, bike: true, run: true });
+	// The FTP estimate is opt-in: it switches the next plan from speed to power targets.
+	let chosen = $state<Record<CalibrationKey, boolean>>({
+		swim: true,
+		bike: true,
+		run: true,
+		carbs: true,
+		fluid: true,
+		runSplit: true,
+		ftp: false
+	});
 	let calBusy = $state(false);
 	let calMessage = $state('');
 	let calError = $state('');
@@ -103,7 +112,12 @@
 			const local = await loadProfile();
 			await saveProfile({
 				inputs: body.athlete,
-				ftpMode: body.athlete.ftpW === null ? 'none' : (local?.ftpMode ?? 'ftp'),
+				ftpMode:
+					body.athlete.ftpW === null
+						? 'none'
+						: local?.ftpMode && local.ftpMode !== 'none'
+							? local.ftpMode
+							: 'ftp',
 				twentyMinW: local?.ftpMode === '20min' ? local.twentyMinW : null,
 				updatedAt: Date.now()
 			});
@@ -167,9 +181,10 @@
 		if (res.ok) await invalidateAll();
 	}
 
-	// ---- File ----
-	async function removeFile() {
-		await fetch(`/api/races/${raceId}/review/file`, { method: 'DELETE' });
+	// ---- Kept files ----
+	const SPORT_LABEL = { swim: 'Swim', bike: 'Bike', run: 'Run', multi: 'Triathlon' } as const;
+	async function removeFile(slot: number) {
+		await fetch(`/api/races/${raceId}/review/file?slot=${slot}`, { method: 'DELETE' });
 		await invalidateAll();
 	}
 
@@ -504,21 +519,37 @@
 			{#if fuelMessage}<p role="status" class="mt-2 text-xs text-muted">{fuelMessage}</p>{/if}
 		</section>
 
-		{#if result.hasFile}
-			<p class="px-1 text-xs text-muted" data-testid="kept-file">
-				Original file kept in your account ({((result.fitBytes ?? 0) / 1024).toFixed(0)} KB).
-				<a
-					href={resolve('/api/races/[id]/review/file', { id: raceId })}
-					class="font-semibold text-ink"
-					data-sveltekit-reload
-				>
-					Download
-				</a>
-				·
-				<button type="button" onclick={removeFile} class="font-semibold text-ink underline">
-					Remove
-				</button>
-			</p>
+		{#if result.files.length}
+			<div class="px-1 text-xs text-muted" data-testid="kept-files">
+				<p>
+					{result.files.length === 1
+						? 'Original file kept in your account:'
+						: `${result.files.length} original files kept in your account:`}
+				</p>
+				<ul class="mt-1 flex flex-col gap-1">
+					{#each result.files as f (f.slot)}
+						<li data-testid="kept-file">
+							{f.sport ? `${SPORT_LABEL[f.sport]} · ` : ''}{f.fileName ?? `File ${f.slot}`}
+							({(f.bytes / 1024).toFixed(0)} KB) ·
+							<a
+								href="{resolve('/api/races/[id]/review/file', { id: raceId })}?slot={f.slot}"
+								class="font-semibold text-ink"
+								data-sveltekit-reload
+							>
+								Download
+							</a>
+							·
+							<button
+								type="button"
+								onclick={() => removeFile(f.slot)}
+								class="font-semibold text-ink underline"
+							>
+								Remove
+							</button>
+						</li>
+					{/each}
+				</ul>
+			</div>
 		{/if}
 	</div>
 </div>

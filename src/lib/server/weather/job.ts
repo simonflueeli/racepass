@@ -89,6 +89,8 @@ export interface WeatherJobResult {
 	skippedLocations: number;
 	/** True when the run stopped early near the subrequest budget. */
 	budgetStop: boolean;
+	/** Estimated subrequests this run used (the next cron job gets the rest of the budget). */
+	subrequestsUsed: number;
 }
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -106,7 +108,8 @@ export async function runWeatherJob(deps: WeatherJobDeps): Promise<WeatherJobRes
 		emailsSent: 0,
 		skippedRaces: 0,
 		skippedLocations: 0,
-		budgetStop: false
+		budgetStop: false,
+		subrequestsUsed: 1
 	};
 
 	// Race dates are local; ±1 day around the UTC range covers every zone, refined per race below.
@@ -171,6 +174,7 @@ export async function runWeatherJob(deps: WeatherJobDeps): Promise<WeatherJobRes
 			result.races.push({ raceId: row.id, outcome: 'error' });
 		}
 	}
+	result.subrequestsUsed = 2 + processed * RACE_COST + result.fetches * FETCH_COST;
 	console.log(
 		JSON.stringify({
 			event: 'weather_job_summary',
@@ -189,7 +193,7 @@ export async function runWeatherJob(deps: WeatherJobDeps): Promise<WeatherJobRes
 }
 
 /** Users with an active Season Pass and races with an active Race Pass (one query). */
-async function paidAccess(db: Db, now: number) {
+export async function paidAccess(db: Db, now: number) {
 	const rows = await db
 		.select({
 			userId: t.entitlement.userId,

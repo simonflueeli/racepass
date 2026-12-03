@@ -43,7 +43,11 @@ export const athleteInputsSchema = z.object({
 	sweatLPerH: z.number().min(0).max(4),
 	salty: z.boolean(),
 	/** Calibrated drag factor from a post-race review (M7); bounds as in the engine config. */
-	cdaFactor: z.number().min(0.75).max(1.35).optional()
+	cdaFactor: z.number().min(0.75).max(1.35).optional(),
+	/** Learned from review self-reports and run fades; bounds as in `config.calibration`. */
+	carbsFactor: z.number().min(0.75).max(1).optional(),
+	fluidFactor: z.number().min(0.8).max(1.25).optional(),
+	runHoldBack: z.number().min(0).max(0.03).optional()
 });
 
 const goal = z.discriminatedUnion('type', [

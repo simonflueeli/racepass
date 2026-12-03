@@ -58,7 +58,7 @@ Tier: Free, Pass (Race Pass or Season Pass), Account, Public (no login).
 | F11 | My races | Account | MVP | Next race countdown; past races with review status |
 | F12 | Race-week weather | Pass (card + finish delta: Account) | v1.1 | Done (M6): forecast card from 10 days out; from 7 days out wind + heat adjust targets, fluid and finish; email on first forecast and on material change; see "M6 · Race-week weather" |
 | F13 | Post-race review | Pass | v1.1 | Done (M7): .FIT parsed on the device (or manual splits); plan vs actual per leg, bike section and run block; climbs vs cap; run pace per km + fade; verdict + fuel self-report; see "M7 · Post-race review" |
-| F14 | Personal calibration | Pass | v1.1 | Done (M7): bounded suggestions (swim pace, effective CdA factor, run threshold) written to the athlete profile only on confirm; "learns from N races" |
+| F14 | Personal calibration | Pass | v1.1 | Done (M7 + follow-ups): bounded suggestions (swim pace, effective CdA factor, run threshold, carb/fluid factors from the fuel self-report, run hold back from a fade, FTP estimate without an FTP) written to the athlete profile only on confirm; "learns from N races"; post-race nudge email |
 | F15 | Landing page | Public | MVP | Static, fast, sample plan, pricing, FAQ, legal pages |
 | F16 | Printed vinyl | Pass | Later | Print partner; price and partner open |
 | F17 | Watch / platform sync | Account | Later | Garmin or Strava import; push targets as workout |
@@ -151,19 +151,21 @@ Alternatives rejected: Next.js on Vercel + Supabase (Vercel Hobby excludes comme
 
 ## Data model and API
 
-Sixteen D1 tables (four from Better Auth). Bulky files in R2 by key. Plans stored as versioned JSON.
+Eighteen D1 tables (four from Better Auth). Bulky files in R2 by key. Plans stored as versioned JSON.
 
 | Table | Key columns | Notes |
 | --- | --- | --- |
-| user, session, account, verification | Better Auth | Email, name, Google link, magic-link tokens; `user.weather_emails` (default on) |
-| athlete_profile | user_id, swim_pace_s_per_100m, ftp_w, position, run_threshold_s_per_km, weight_kg, sweat_l_per_h, salty, cda_factor, updated_at | Prefills next race (`GET /api/me/profile`); `cda_factor` from calibration (M7) |
+| user, session, account, verification | Better Auth | Email, name, Google link, magic-link tokens; `user.weather_emails`, `user.review_emails` (default on) |
+| athlete_profile | user_id, swim_pace_s_per_100m, ftp_w, position, run_threshold_s_per_km, weight_kg, sweat_l_per_h, salty, cda_factor, carbs_factor, fluid_factor, run_hold_back, updated_at | Prefills next race (`GET /api/me/profile`); the last four from calibration (M7), null = engine default |
 | course | id, user_id, sport (bike/run), r2_gpx_key, r2_profile_key, distance_m, gain_m, loops, start_lat, start_lon, bbox | Profile JSON = resampled points + sections |
 | aid_station | id, course_id, km, label, source (gpx/user) | Editable |
 | race | id, user_id, name, distance_type, date, start_time, timezone, bike_course_id, run_course_id, goal_type, goal_time_s, status | One per event |
 | plan | id, race_id, version, engine_version, inputs_json, weather_json, output_json, created_at | Latest shown; history kept |
 | entitlement | id, user_id, kind (race_pass/season_pass), race_id (null for season), valid_until, stripe_checkout_session_id, status | Written only by webhook |
 | cheer_link | slug, race_id, enabled, athlete_display_name, created_at | Public read |
-| race_result | id, race_id (unique), source (fit/manual), legs_json, climbs_json, run_km_json, fuel_json, file_name, r2_fit_key, fit_bytes, plan_version, calibration_applied_at, imported_at, updated_at | Review (M7): derived summary only; `r2_fit_key` only after opt-in |
+| race_result | id, race_id (unique), source (fit/manual), legs_json, climbs_json, run_km_json, fuel_json, file_name, plan_version, calibration_applied_at, imported_at, updated_at | Review (M7): derived summary only |
+| review_file | race_id, slot (1–3), r2_key, file_name, sport (swim/bike/run/multi), bytes, created_at | Opt-in original .FIT files (PK race + slot); migration 0004 moved the single kept file of earlier reviews to slot 1 |
+| review_email | race_id (PK), sent_at | Post-race nudge sent: at most one per race, ever (claimed before sending) |
 | calibration | user_id, bike_factor, run_fade_factor, swim_factor, races_count, updated_at | Written when a review's suggestions are applied: bike_factor = CdA factor, swim/run = last applied ratio, races_count = reviews applied |
 | weather_check | race_id, fetched_at, forecast_json, changed_targets, conditions_json, plan_version, delta_json | One row per run and race: forecast points around the race, derived race weather, delta vs. no forecast; drives the weather card |
 | weather_forecast | location_key (lat,lon at 4 decimals), fetched_at, expires_at, last_modified, forecast_json | MET cache per location (Expires / If-Modified-Since) |
@@ -183,13 +185,14 @@ Paid access rule: full plan only if an active entitlement for that race_id exist
 | PUT /api/races/:id/cheer | Owner, entitled | Enable/disable; returns slug |
 | GET /c/:slug, /c/:slug.ics, /c/:slug/og.png | Public | Cheer page, calendar, preview image |
 | PUT, PATCH, DELETE /api/races/:id/review | Owner, entitled, after race day | Derived summary (≤ 64 KB) / fuel self-report / delete |
-| PUT, GET, DELETE /api/races/:id/review/file | Owner, entitled, after race day | Opt-in original .FIT (≤ 10 MB, FIT header check) |
+| PUT, GET, DELETE /api/races/:id/review/file?slot=1..3 | Owner, entitled, after race day (GET/DELETE: owner) | Opt-in original .FIT files, up to 3 (≤ 10 MB each, FIT header check, `x-file-sport`); DELETE without slot removes all |
 | POST /api/races/:id/review/calibration | Owner, entitled, after race day | Apply chosen suggestions to the athlete profile (recomputed server-side) |
 | GET /api/me/profile | User | Athlete profile for prefill |
 | GET /api/me/export, DELETE /api/me | User | GDPR export and deletion |
-| Cron `0 */6 * * *` → POST /api/cron/weather | System (in-isolate token) | Races ≤ 10 days out: forecast; ≤ 7 days: recompute, email |
-| GET/POST /unsubscribe?u=&t= | Signed link | Weather emails off (HMAC token, POST to confirm) |
+| Cron `0 */6 * * *` → POST /api/cron/weather | System (in-isolate token) | Races ≤ 10 days out: forecast; ≤ 7 days: recompute, email; then the post-race nudge with the rest of the subrequest budget |
+| GET/POST /unsubscribe?u=&t=[&k=review] | Signed link | Weather (no `k`) or race review emails off (HMAC token per kind, POST to confirm) |
 | POST /api/dev/weather | Dev gate + owner | Runs the weather job now for one race with a fixture forecast (e2e) |
+| POST /api/dev/review-nudge | Dev gate + owner | Runs the nudge job for one race as if it were noon the day after race day (e2e) |
 
 ## Security, privacy, performance, operations
 
@@ -200,7 +203,7 @@ Paid access rule: full plan only if an active entitlement for that race_id exist
 - **Auth:** HttpOnly cookies; SvelteKit CSRF protection; magic links 15 min, single use; rate limits on sign-in and /api/predict.
 - **Uploads:** GPX ≤ 10 MB parsed in browser; server accepts the processed profile (Zod, capped point count) + raw file for storage.
 - **Performance:** prediction < 2 s on mid-range phone; landing LCP < 2 s on 4G; < 200 KB JS on first app load.
-- **Offline:** the service worker precaches the build (incl. the lazy export chunks) and the export fonts; race pages (`/races`, `/races/[id]`, plan, fuel, export + their `__data.json`) are network-first with a per-URL copy used only when the network fails. Never cached: `/api/*`, `/login`, `/account`, `/c/*`, `/pass*`, non-GET. The page copies are cleared on sign-in, sign-out and account deletion. New versions take over at the next navigation; old build caches go once cached pages were refreshed.
+- **Offline:** the service worker precaches the build (incl. the lazy export chunks) and the export fonts, except the lazy .FIT decoder chunk (post-race review, ~64 KB gzip, needed only online after a race), which is cached on first use (a Vite plugin in `vite.config.ts` lists it as `virtual:pacecard-lazy-chunks`; `precachePlan` in `src/lib/sw/policy.ts`); race pages (`/races`, `/races/[id]`, plan, fuel, export + their `__data.json`) are network-first with a per-URL copy used only when the network fails. Never cached: `/api/*`, `/login`, `/account`, `/c/*`, `/pass*`, non-GET. The page copies are cleared on sign-in, sign-out and account deletion. New versions take over at the next navigation; old build caches go once cached pages were refreshed.
 - **Reliability:** deterministic, versioned engine (`engine_version` per plan); recompute creates a new version.
 - **Accessibility:** 4.5:1 contrast, real buttons/labels, 44 px targets.
 - **Ops:** Sentry; D1 Time Travel (30 days); preview env per PR; deploy main after tests.
@@ -318,9 +321,12 @@ First tasks:
   per-km paces; avg HR per leg. Several files (swim, bike, run) are merged. Manual splits work
   without a file.
 - **Privacy:** only that summary (a few KB, `reviewSchema`, `.strict()`, 64 KB cap) is sent.
-  "Keep the original file in my account" (off by default, single file, ≤ 10 MB, header +
-  `.FIT` signature + size check) stores it at `users/{id}/races/{raceId}/activity.fit`; removed
-  with the review, the race and the account, base64 in the data export (`activityFiles`).
+  "Keep the original file in my account" (off by default; up to 3 files, e.g. separate swim,
+  bike and run, in race order; each ≤ 10 MB, header + `.FIT` signature + size check) stores them at
+  `users/{id}/races/{raceId}/activity.fit` (slot 1, the key of the former single file),
+  `activity-2.fit`, `activity-3.fit`, listed in `review_file` with the sport found on the device;
+  removed with the review (or one by one), the race and the account (fixed keys, no lookup), base64
+  in the data export (`activityFiles[raceId]` = list by slot). A replaced review drops them.
 - **Engine 1.2.0** (`review.ts`): `reviewRace(plan, actual)` → plan vs actual per leg / section /
   block, climbs over cap (time-weighted), run fade km, a headline ("Bike: rode climbs 8% over cap,
   lost ~2 min on the run") and detail lines (swim, transitions, fade, fuel answers).
@@ -331,13 +337,42 @@ First tasks:
   section times; needs power on ≥ 80% of the bike; max ±0.06 per race, bounds 0.75–1.35). New
   optional `AthleteInputs.cdaFactor` scales the position CdA (absent = unchanged outputs).
   Constants: `config.review`, `config.calibration`.
+- **Engine 1.3.0 (follow-ups)**, three more optional, bounded `AthleteInputs` (absent or default =
+  identical outputs; clamped in `factors.ts`) and matching `calibrate()` suggestions:
+  - `carbsFactor` (0.75–1) scales the carb rate. Fuel self-report: stomach trouble after taking
+    in all/most of the plan → −10% (bad) / −5% (mild) with a "train your gut" reason; a clean race
+    with everything taken in moves a lowered factor +5% back; trouble with little taken in → note.
+  - `fluidFactor` (0.8–1.25) scales the share of sweat replaced; fluid still never above the
+    sweat rate or 800 ml/h. "Drank more" in a hot race (hottest leg ≥ 25 °C) → +10%, only when
+    that raises the rate (otherwise a note to measure the sweat rate in the heat); "drank less" in
+    mild weather walks a raised factor back.
+  - `runHoldBack` (0–0.03): first run block slower by that fraction and longer by 10× it (0.03 →
+    70.3 first block to km 6.5). A fade (per-km paces) after climbs over the cap, after a fast
+    first block (≥ 2% faster than planned) or a strong fade (≥ 6% slower after the fade km) →
+    +0.01; a milder fade → +0.005; no fade with an on-plan or faster last block → −0.005.
+  - FTP estimate (`ftpW`, `from: null`): only when the plan had no FTP and the file has power on
+    ≥ 80% of the bike (≥ 20 min): NP / assumed race IF (sprint 0.95, olympic 0.90, 70.3 0.80,
+    full 0.72: the upper end, so it errs low), rounded to 5 W, bounds 100–450 W, reason "Estimate:
+    … Confirm it with an FTP test". Unchecked by default on the page. Without power (HR + speed
+    only) it is skipped with a note. The server never applies it over an FTP entered since.
 - **Confirm:** "Use these numbers for your next race" → `POST /review/calibration { keys }`; the
   server recomputes and writes `athlete_profile` + `calibration` (idempotent per race, which counts
   once towards "learns from N races"). The page also updates the on-device profile; the athlete
-  step prefills from the newer of device and account copy and carries `cdaFactor` along.
+  step prefills from the newer of device and account copy and carries `cdaFactor`, `carbsFactor`,
+  `fluidFactor` and `runHoldBack` along ("Learned from your race reviews: …" note).
+- **Post-race nudge email** (`src/lib/server/review-nudge.ts`): the day after race day in the race
+  timezone, one email per race ("How did <race> go?", link to `/races/:id/review`) to users with a
+  Race Pass for the race or a Season Pass, without a review, with `user.review_emails` on (toggle
+  on `/account`; signed unsubscribe `/unsubscribe?…&k=review`, token HMAC of
+  `review-emails:<user id>`; weather links unchanged). Runs in `POST /api/cron/weather` after the
+  weather job with the rest of its subrequest budget (`subrequestsUsed`); claimed in
+  `review_email` before sending, released when the send fails. Dev outbox `kind=review`; e2e via
+  `POST /api/dev/review-nudge { raceId }`.
 - **Tests:** `scripts/make-fit-fixtures.mjs` writes deterministic fixtures with the SDK Encoder
   (`tests/fixtures/fit/`: one multisport file, and the same race as swim/bike/run files);
-  unit tests for extraction, mapping, calibration, API rules; `tests/e2e/review.e2e.ts`.
+  unit tests for extraction, mapping, calibration (`engine/learning.test.ts` for the follow-ups),
+  API rules, kept files, migration 0004, nudge job; `tests/e2e/review.e2e.ts` (confirm flow
+  applying fuel/run adjustments to the next race, three kept files, nudge email + unsubscribe).
 
 ## Open questions and risks
 

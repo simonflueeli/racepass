@@ -27,6 +27,19 @@
 	let salt = $state<'normal' | 'salty'>('normal');
 	/** Calibrated drag factor from a race review (M7); not edited here, carried along. */
 	let cdaFactor = $state<number | undefined>(undefined);
+	/** Fuel and run-pacing adjustments learned from race reviews; carried along like cdaFactor. */
+	let learned = $state<Pick<AthleteInputs, 'carbsFactor' | 'fluidFactor' | 'runHoldBack'>>({});
+	const learnedLines = $derived(
+		[
+			learned.carbsFactor !== undefined && Math.abs(learned.carbsFactor - 1) >= 0.005
+				? `carbs ${learned.carbsFactor < 1 ? '−' : '+'}${Math.round(Math.abs(learned.carbsFactor - 1) * 100)}%`
+				: '',
+			learned.fluidFactor !== undefined && Math.abs(learned.fluidFactor - 1) >= 0.005
+				? `fluid ${learned.fluidFactor < 1 ? '−' : '+'}${Math.round(Math.abs(learned.fluidFactor - 1) * 100)}%`
+				: '',
+			learned.runHoldBack ? 'more hold back early in the run' : ''
+		].filter(Boolean)
+	);
 
 	let submitted = $state(false);
 	let touched = $state<Record<string, boolean>>({});
@@ -47,6 +60,11 @@
 		sweatText = String(a.inputs.sweatLPerH);
 		salt = a.inputs.salty ? 'salty' : 'normal';
 		cdaFactor = a.inputs.cdaFactor;
+		learned = Object.fromEntries(
+			(['carbsFactor', 'fluidFactor', 'runHoldBack'] as const)
+				.filter((k) => a.inputs[k] !== undefined)
+				.map((k) => [k, a.inputs[k]])
+		);
 	}
 
 	/** Signed in: the account copy of the profile (updated by a review), or null. */
@@ -144,7 +162,8 @@
 				weightKg: weight as number,
 				sweatLPerH: sweat as number,
 				salty: salt === 'salty',
-				...(cdaFactor !== undefined ? { cdaFactor } : {})
+				...(cdaFactor !== undefined ? { cdaFactor } : {}),
+				...learned
 			}
 		};
 		await patchDraft({ athlete });
@@ -327,6 +346,14 @@
 						]}
 					/>
 				</div>
+				{#if learnedLines.length}
+					<p
+						class="border-t border-line-soft py-2 pr-4 pl-9 text-xs text-muted"
+						data-testid="learned-note"
+					>
+						Learned from your race reviews: {learnedLines.join(', ')}.
+					</p>
+				{/if}
 			</div>
 
 			<div class="px-6 pt-2.5">

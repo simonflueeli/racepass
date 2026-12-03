@@ -41,18 +41,18 @@
 						: 'Your splits are still stored in your account.'}
 					You can download or delete it at any time.
 				</p>
-				{#if data.saved.hasFile}
+				{#each data.saved.files as f (f.slot)}
 					<a
-						href={resolve('/api/races/[id]/review/file', { id: data.race.id })}
+						href="{resolve('/api/races/[id]/review/file', { id: data.race.id })}?slot={f.slot}"
 						download
 						class="mt-3 flex h-11 items-center justify-center rounded-2xl border border-line bg-card text-sm font-semibold text-ink no-underline"
 					>
-						Download .FIT file
+						Download {data.saved.files.length > 1 ? (f.fileName ?? `file ${f.slot}`) : '.FIT file'}
 					</a>
-				{/if}
+				{/each}
 				{#if confirmDelete}
 					<p class="mt-3 px-1 text-sm">
-						Delete this review and any kept file? This cannot be undone.
+						Delete this review and any kept files? This cannot be undone.
 					</p>
 					<div class="mt-2 grid grid-cols-2 gap-2.5">
 						<button
@@ -194,7 +194,9 @@
 						</button>
 					</div>
 					{#if confirmDelete}
-						<p class="px-1 text-sm">Delete this review and any kept file? This cannot be undone.</p>
+						<p class="px-1 text-sm">
+							Delete this review and any kept files? This cannot be undone.
+						</p>
 						<div class="grid grid-cols-2 gap-2.5">
 							<button
 								type="button"

@@ -12,7 +12,9 @@ Collaborative copy: https://claude.ai/artifact/LkvUc52ba5mJhVa3SfkS2z
 
 Done: M0 scaffold, landing, M1 engine, M2 free flow, M3 accounts, M4 Stripe + full plan,
 M5 exports + cheer link + PWA offline, launch hardening (CSP, error ids, legal drafts, self-hosted
-fonts), M6 race-week weather, M7 post-race review + calibration (engine 1.2.0). Next: backlog
+fonts), M6 race-week weather, M7 post-race review + calibration (engine 1.2.0), M7 follow-ups (fuel/run-split learning, FTP
+estimate, up to 3 kept .FIT files, lazy FIT chunk out of the precache, post-race nudge email;
+engine 1.3.0, migration 0004). Next: backlog
 polish. Owner tasks: see `docs/backlog.md`.
 The engine contract is `src/lib/engine/types.ts` + the signatures in `src/lib/engine/index.ts`:
 change it only on purpose, since UI and server code depend on it.
@@ -72,5 +74,11 @@ change it only on purpose, since UI and server code depend on it.
   only; never import it statically or from server code); only the `ActualRace` summary goes to
   `PUT /api/races/[id]/review`. Calibration math is `calibrate()` in the engine; the profile changes
   only via `POST /review/calibration` after the user confirms. Fixtures: `node scripts/make-fit-fixtures.mjs`.
+  Learned inputs (`cdaFactor`, `carbsFactor`, `fluidFactor`, `runHoldBack`) are optional and
+  bounded (clamped in `src/lib/engine/factors.ts`): absent = identical outputs. Kept originals:
+  `review_file` rows + `fitKey(user, race, slot)`; deletion uses `fitKeys()` (all 3 slots).
+  The post-race nudge (`src/lib/server/review-nudge.ts`) runs in the weather cron route after the
+  weather job with the remaining budget; e2e uses `POST /api/dev/review-nudge`. Unsubscribe links
+  are per kind (`unsubscribeUrl(..., 'review')` adds `k=review`; weather links have no `k`).
 - Design tokens: ground #F3F3EF, ink #0E1116, accent #FF5A1F, swim #2F6BFF, muted text #5C6170,
   borders #E4E4DE; fonts Inter (text) and Archivo at 72% stretch (numbers, headings).

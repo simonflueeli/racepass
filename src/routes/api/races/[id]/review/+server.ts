@@ -7,6 +7,7 @@ import {
 	actualFromRow,
 	deleteReview,
 	getResult,
+	listFitFiles,
 	requireReviewAccess,
 	requireReviewOwner,
 	saveFuelReport,
@@ -59,19 +60,21 @@ export const GET: RequestHandler = async (event) => {
 	const race = await requireReviewOwner(db, user.id, event.params.id);
 	const row = await getResult(db, race.id);
 	if (!row) error(404, 'No review for this race');
+	const files = await listFitFiles(db, race.id);
 	return json({
 		actual: actualFromRow(row),
 		fileName: row.fileName,
-		hasFile: Boolean(row.r2FitKey),
+		hasFile: files.length > 0,
+		files,
 		importedAt: row.importedAt
 	});
 };
 
-/** DELETE: remove the review and the opt-in file (owner only, also after access ended). */
+/** DELETE: remove the review and the opt-in files (owner only, also after access ended). */
 export const DELETE: RequestHandler = async (event) => {
 	const user = requireUser(event);
 	const db = getDb();
 	const race = await requireReviewOwner(db, user.id, event.params.id);
-	await deleteReview(db, getFiles(), race.id);
+	await deleteReview(db, getFiles(), user.id, race.id);
 	return json({ ok: true });
 };

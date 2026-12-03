@@ -96,6 +96,21 @@ export interface AthleteInputs {
 	 * position default. Also absorbs rolling resistance and drafting differences.
 	 */
 	cdaFactor?: number;
+	/**
+	 * Carb-rate multiplier learned from the post-race fuel self-report; 1 or omitted = default.
+	 * Clamped to `config.calibration.carbsFactorMin..carbsFactorMax`.
+	 */
+	carbsFactor?: number;
+	/**
+	 * Multiplier on the share of sweat replaced by drinking (self-report: drank more in the heat);
+	 * 1 or omitted = default. Fluid still never exceeds the sweat rate or 800 ml/h.
+	 */
+	fluidFactor?: number;
+	/**
+	 * Extra hold back on the run learned from a fade (fraction, 0 to `config.calibration.holdBackMax`):
+	 * the first block is this much slower and longer. 0 or omitted = default blocks.
+	 */
+	runHoldBack?: number;
 }
 
 export type Goal = { type: 'finish_strong' } | { type: 'target'; timeS: number };
@@ -309,12 +324,20 @@ export interface RaceReview {
 	details: string[];
 }
 
-export type CalibrationKey = 'swim' | 'bike' | 'run';
+export type CalibrationKey = 'swim' | 'bike' | 'run' | 'carbs' | 'fluid' | 'runSplit' | 'ftp';
 
 export interface CalibrationSuggestion {
 	key: CalibrationKey;
-	field: 'swimPaceSPer100m' | 'cdaFactor' | 'runThresholdSPerKm';
-	from: number;
+	field:
+		| 'swimPaceSPer100m'
+		| 'cdaFactor'
+		| 'runThresholdSPerKm'
+		| 'carbsFactor'
+		| 'fluidFactor'
+		| 'runHoldBack'
+		| 'ftpW';
+	/** Current value; null only for `ftpW` when the athlete had no FTP (estimate). */
+	from: number | null;
 	/** Bounded, damped step towards `implied`. */
 	to: number;
 	/** Value that would have reproduced this race exactly. */

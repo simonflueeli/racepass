@@ -11,7 +11,7 @@ export const load: PageServerLoad = async (event) => {
 	const user = requireUserOrLogin(event);
 	const db = getDb();
 	const row = await db
-		.select({ weatherEmails: userTable.weatherEmails })
+		.select({ weatherEmails: userTable.weatherEmails, reviewEmails: userTable.reviewEmails })
 		.from(userTable)
 		.where(eq(userTable.id, user.id))
 		.get();
@@ -19,6 +19,7 @@ export const load: PageServerLoad = async (event) => {
 		email: user.email,
 		name: user.name,
 		weatherEmails: row?.weatherEmails ?? true,
+		reviewEmails: row?.reviewEmails ?? true,
 		passes: await listPasses(db, user.id)
 	};
 };
@@ -30,6 +31,13 @@ export const actions: Actions = {
 		const on = (await event.request.formData()).get('on') === '1';
 		await getDb().update(userTable).set({ weatherEmails: on }).where(eq(userTable.id, user.id));
 		return { weatherEmails: on };
+	},
+	/** "How did it go?" email the day after race day (M7 follow-up) on/off. */
+	reviewEmails: async (event) => {
+		const user = requireUser(event);
+		const on = (await event.request.formData()).get('on') === '1';
+		await getDb().update(userTable).set({ reviewEmails: on }).where(eq(userTable.id, user.id));
+		return { reviewEmails: on };
 	},
 	signOut: async (event) => {
 		try {

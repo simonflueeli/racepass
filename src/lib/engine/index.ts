@@ -70,8 +70,10 @@ export function reviewRace(plan: Prediction | RacePlan, actual: ActualRace): Rac
 }
 
 /**
- * Personal calibration (M7): bounded suggestions for swim pace, effective CdA factor and run
- * threshold that would make the next plan fit this race better. Inputs are those of `plan`.
+ * Personal calibration (M7): bounded suggestions for swim pace, effective CdA factor, run
+ * threshold, fuel (carbs/fluid factors from the self-report), run hold back (fade) and an FTP
+ * estimate (no FTP but power data) that would make the next plan fit this race better. Inputs
+ * are those of `plan`.
  */
 export function calibrate(
 	bikeCourse: Course,

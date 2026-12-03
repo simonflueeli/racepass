@@ -30,6 +30,8 @@ export const user = sqliteTable('user', {
 	isAdmin: integer('is_admin', { mode: 'boolean' }).notNull().default(false),
 	/** Race-week weather emails (M6). On by default; unsubscribe link and /account turn it off. */
 	weatherEmails: integer('weather_emails', { mode: 'boolean' }).notNull().default(true),
+	/** Post-race nudge email ("How did it go?"). On by default; same unsubscribe mechanism. */
+	reviewEmails: integer('review_emails', { mode: 'boolean' }).notNull().default(true),
 	createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(now()),
 	updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(now())
 });
@@ -103,6 +105,10 @@ export const athleteProfile = sqliteTable('athlete_profile', {
 	salty: integer('salty', { mode: 'boolean' }).notNull().default(false),
 	/** Effective CdA multiplier from post-race calibration (M7); null = position default. */
 	cdaFactor: real('cda_factor'),
+	/** Learned from reviews (M7 follow-ups); null = engine default. See `AthleteInputs`. */
+	carbsFactor: real('carbs_factor'),
+	fluidFactor: real('fluid_factor'),
+	runHoldBack: real('run_hold_back'),
 	updatedAt: integer('updated_at').notNull()
 });
 
@@ -264,7 +270,7 @@ export const cheerLink = sqliteTable('cheer_link', {
 
 /**
  * Post-race review (M7), one per race. Only the derived summary is stored (the raw .FIT stays on
- * the device unless the user opted in: then it is in R2 under `r2FitKey`).
+ * the device unless the user opted in: then the files are listed in `review_file`).
  * `legsJson` = `ActualLegs` + heart rate, `climbsJson` = bike sections as ridden
  * (`ActualRace['bike']`), `runKmJson` = run blocks + per-km paces (`ActualRace['run']`).
  */
@@ -283,9 +289,6 @@ export const raceResult = sqliteTable(
 		fuelJson: text('fuel_json'),
 		/** Name of the imported file(s), shown on the review ("race_14jun.fit imported"). */
 		fileName: text('file_name'),
-		/** Opt-in copy of the original .FIT file. */
-		r2FitKey: text('r2_fit_key'),
-		fitBytes: integer('fit_bytes'),
 		/** Plan version the review was compared with. */
 		planVersion: integer('plan_version'),
 		/** Set when the calibration of this review was applied to the athlete profile. */
@@ -295,6 +298,37 @@ export const raceResult = sqliteTable(
 	},
 	(t) => [uniqueIndex('race_result_race_id_idx').on(t.raceId)]
 );
+
+/**
+ * Opt-in copies of the original .FIT files of a review: up to 3 per race (one triathlon file, or
+ * separate swim/bike/run files), each ≤ 10 MB. Slot 1 is `users/{id}/races/{raceId}/activity.fit`
+ * (the key of the single kept file before), slots 2–3 `activity-2.fit` / `activity-3.fit`.
+ */
+export const reviewFile = sqliteTable(
+	'review_file',
+	{
+		raceId: text('race_id')
+			.notNull()
+			.references(() => race.id, { onDelete: 'cascade' }),
+		/** 1–3. */
+		slot: integer('slot').notNull(),
+		r2Key: text('r2_key').notNull(),
+		fileName: text('file_name'),
+		/** Sport found in the file on the device; 'multi' = a whole triathlon file. */
+		sport: text('sport', { enum: ['swim', 'bike', 'run', 'multi'] }),
+		bytes: integer('bytes').notNull(),
+		createdAt: integer('created_at').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.raceId, t.slot] })]
+);
+
+/** Post-race nudge emails sent: at most one per race, ever (claimed before sending). */
+export const reviewEmail = sqliteTable('review_email', {
+	raceId: text('race_id')
+		.primaryKey()
+		.references(() => race.id, { onDelete: 'cascade' }),
+	sentAt: integer('sent_at').notNull()
+});
 
 export const calibration = sqliteTable('calibration', {
 	userId: text('user_id')

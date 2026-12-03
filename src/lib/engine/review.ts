@@ -3,13 +3,16 @@
  * Pure and deterministic like the rest of the engine; constants in config.review / config.calibration.
  */
 import { config } from './config';
-import { sectionTimeAtPower } from './bike';
+import { bikeCategory, sectionTimeAtPower } from './bike';
+import { carbsFactorOf, fluidFactorOf, runHoldBackOf } from './factors';
+import { fluidRateMlPerH } from './fuel';
 import type {
 	ActualRace,
 	AthleteInputs,
 	BikeSectionCompare,
 	Calibration,
 	CalibrationSuggestion,
+	Conditions,
 	Course,
 	LegCompare,
 	LegKey,
@@ -348,5 +351,206 @@ export function calibrate(
 		}
 	}
 
+	fuelSuggestions(setup, athlete, actual, suggestions, notes);
+	runSplitSuggestion(plan, athlete, actual, review, suggestions, notes);
+	ftpSuggestion(bikeCourse, setup, athlete, actual, powerT, totalT, suggestions, notes);
+
 	return { suggestions, notes };
+}
+
+const round3 = (v: number) => Math.round(v * 1000) / 1000;
+const pct = (v: number) => `${Math.round(Math.abs(v) * 100)}%`;
+
+/**
+ * Fuel self-report → carb and fluid multipliers for the next fuel plan:
+ * - stomach trouble after taking in all or most of the plan: carbs −10% (bad) / −5% (mild);
+ * - a clean race with everything taken in moves a lowered carb factor back towards the default;
+ * - drank more than planned in a hot race (hottest leg ≥ 25 °C): fluid +10%, only when that
+ *   actually raises the rate (it never exceeds the sweat rate or 800 ml/h);
+ * - drank less than planned in a mild race with a raised fluid factor: back towards the default.
+ */
+function fuelSuggestions(
+	setup: RaceSetup,
+	athlete: AthleteInputs,
+	actual: ActualRace,
+	suggestions: CalibrationSuggestion[],
+	notes: string[]
+): void {
+	const f = actual.fuel;
+	if (!f) return;
+
+	const carbs = carbsFactorOf(athlete);
+	const trouble = f.stomach === 'bad' || f.stomach === 'mild';
+	const highIntake = f.carbs === 'all' || f.carbs === 'most';
+	let carbsTo = carbs;
+	let carbsReason = '';
+	if (trouble && highIntake) {
+		const step = f.stomach === 'bad' ? CB.carbsStepBad : CB.carbsStepMild;
+		carbsTo = round3(clamp(carbs - step, CB.carbsFactorMin, CB.carbsFactorMax));
+		carbsReason = `Stomach trouble after taking in ${f.carbs === 'all' ? 'all' : 'most'} of the plan: ${pct(carbsTo - carbs)} fewer carbs per hour. Train your gut: practise race fuelling in long rides and build back up.`;
+		if (carbsTo === carbs)
+			notes.push(
+				'Fuel: your carb rate is already at the lowest step; train your gut or try other products.'
+			);
+	} else if (trouble) {
+		notes.push(
+			'Fuel: stomach trouble with little taken in, so the carb rate stays; test other products in training.'
+		);
+	} else if (f.stomach === 'none' && f.carbs === 'all' && carbs < 1) {
+		carbsTo = round3(clamp(carbs + CB.carbsStepUp, CB.carbsFactorMin, CB.carbsFactorMax));
+		carbsReason = `No stomach trouble with the full plan: carbs per hour ${pct(carbsTo - carbs)} back up.`;
+	}
+	if (carbsTo !== carbs) {
+		suggestions.push({
+			key: 'carbs',
+			field: 'carbsFactor',
+			from: carbs,
+			to: carbsTo,
+			implied: carbsTo,
+			reason: carbsReason
+		});
+	}
+
+	const fluid = fluidFactorOf(athlete);
+	const cond: Conditions = setup.conditions ?? config.conditions.default;
+	const hottest = Math.max(cond.tempC, cond.runTempC ?? cond.tempC);
+	const hot = hottest >= CB.fluidHotC;
+	let fluidTo = fluid;
+	let fluidReason = '';
+	if (f.fluid === 'more' && hot) {
+		fluidTo = round3(clamp(fluid + CB.fluidStep, CB.fluidFactorMin, CB.fluidFactorMax));
+		if (
+			fluidRateMlPerH(athlete.sweatLPerH, hottest, fluidTo) <=
+			fluidRateMlPerH(athlete.sweatLPerH, hottest, fluid)
+		) {
+			fluidTo = fluid;
+			notes.push(
+				'Fuel: you drank more than planned in the heat, but your plan already drinks your full sweat rate (or 800 ml/h); measure your sweat rate in the heat.'
+			);
+		} else {
+			fluidReason = `You drank more than planned at ${Math.round(hottest)} °C: ${pct(fluidTo - fluid)} more fluid per hour in the heat (never above your sweat rate).`;
+		}
+	} else if (f.fluid === 'more') {
+		notes.push('Fuel: you drank more than planned in mild weather, so fluid stays as planned.');
+	} else if (f.fluid === 'less' && !hot && fluid > 1) {
+		fluidTo = round3(Math.max(1, fluid - CB.fluidStep));
+		fluidReason = `You drank less than planned in mild weather: fluid per hour ${pct(fluidTo - fluid)} back down.`;
+	}
+	if (fluidTo !== fluid) {
+		suggestions.push({
+			key: 'fluid',
+			field: 'fluidFactor',
+			from: fluid,
+			to: fluidTo,
+			implied: fluidTo,
+			reason: fluidReason
+		});
+	}
+}
+
+/**
+ * Per-km run pace → extra hold back for the next run (`runHoldBack`). A fade after over-paced
+ * climbs, after a too-fast first block, or a strong fade (≥ 6% slower than planned after the fade
+ * km) adds one step; a milder fade half a step. A run without a fade whose last block was on or
+ * faster than plan relaxes an earlier hold back. Needs the per-km paces of a full plan.
+ */
+function runSplitSuggestion(
+	plan: Prediction | RacePlan,
+	athlete: AthleteInputs,
+	actual: ActualRace,
+	review: RaceReview,
+	suggestions: CalibrationSuggestion[],
+	notes: string[]
+): void {
+	if (!isFull(plan) || !plan.run.blocks.length) return;
+	const kmPaces = actual.run.kmPaces;
+	if (kmPaces.length < 4) return;
+	const blocks = plan.run.blocks;
+	const plannedAt = (km: number) => {
+		const m = (km + 0.5) * 1000;
+		return (blocks.find((b) => m >= b.startM && m < b.endM) ?? blocks[blocks.length - 1])
+			.paceSPerKm;
+	};
+	const current = runHoldBackOf(athlete);
+	const fadeKm = review.runFadeFromKm;
+	let to = current;
+	let reason = '';
+	if (fadeKm !== null) {
+		let ratio = 0;
+		for (let k = fadeKm - 1; k < kmPaces.length; k++) ratio += kmPaces[k] / plannedAt(k);
+		const fade = ratio / (kmPaces.length - fadeKm + 1) - 1;
+		const overpaced =
+			review.climbsOverCap !== null && review.climbsOverCap > RV.climbOverCapTolerance;
+		const first = review.runBlocks[0];
+		const fastStart =
+			first?.actualPaceSPerKm != null &&
+			first.actualPaceSPerKm < first.plannedPaceSPerKm * (1 - CB.fastStartFraction);
+		const strong = fade >= CB.fadeStrongFraction;
+		const step = strong || overpaced || fastStart ? CB.holdBackStep : CB.holdBackMildStep;
+		to = round3(clamp(current + step, 0, CB.holdBackMax));
+		const cause = overpaced
+			? 'after climbs over the cap'
+			: fastStart
+				? 'after a fast first block'
+				: '';
+		reason = `Your run faded from km ${fadeKm}${cause ? ` ${cause}` : ''} (${pct(fade)} slower than planned): hold back longer and easier early on.`;
+		if (to === current)
+			notes.push('Run: you faded again, but the hold back is already at its most conservative.');
+	} else if (current > 0) {
+		const last = review.runBlocks[review.runBlocks.length - 1];
+		if (last?.deltaSPerKm != null && last.deltaSPerKm <= 0) {
+			to = round3(Math.max(0, current - CB.holdBackRelaxStep));
+			reason = 'No fade and a strong finish: a little less hold back early on.';
+		}
+	}
+	if (to !== current) {
+		suggestions.push({
+			key: 'runSplit',
+			field: 'runHoldBack',
+			from: current,
+			to,
+			implied: to,
+			reason
+		});
+	}
+}
+
+/**
+ * FTP estimate for an athlete without an FTP whose race file has power: NP / an assumed race IF
+ * (upper end for the distance, so the estimate errs low). Heart rate and speed alone are not
+ * enough for a reliable FTP, so without power this is skipped with a note.
+ */
+function ftpSuggestion(
+	bikeCourse: Course,
+	setup: RaceSetup,
+	athlete: AthleteInputs,
+	actual: ActualRace,
+	powerT: number,
+	totalT: number,
+	suggestions: CalibrationSuggestion[],
+	notes: string[]
+): void {
+	if (athlete.ftpW !== null && athlete.ftpW > 0) return;
+	const np = actual.bike.npW;
+	const bikeS = actual.legs.bikeS ?? totalT;
+	const coverage = totalT > 0 ? powerT / totalT : 0;
+	if (!np || np <= 0 || coverage < CB.bikeMinPowerCoverage || bikeS < CB.ftpMinBikeS) {
+		notes.push(
+			'FTP: needs a race file with power; heart rate and speed alone cannot estimate it reliably.'
+		);
+		return;
+	}
+	const cat = bikeCategory(setup.distanceType, setup.bikeM || bikeCourse.distanceM);
+	const assumedIf = CB.ftpAssumedIf[cat];
+	const implied = np / assumedIf;
+	const [lo, hi] = CB.ftpEstimateBounds;
+	const to = Math.round(clamp(implied, lo, hi) / 5) * 5;
+	suggestions.push({
+		key: 'ftp',
+		field: 'ftpW',
+		from: null,
+		to,
+		implied: Math.round(implied),
+		reason: `Estimate: NP ${Math.round(np)} W at an assumed race intensity of ${assumedIf.toFixed(2)} × FTP. Confirm it with an FTP test.`
+	});
 }

@@ -3,7 +3,8 @@
  *
  * - Precaches this version's build (all of `_app/immutable`, including the lazily loaded export
  *   chunks: pdf-lib, fontkit, layouts) and the static files that matter offline (export fonts,
- *   icons, manifest). The self-hosted UI fonts are hashed build files, so they come with the build. Exports therefore work offline even if the user never tapped a download
+ *   icons, manifest). Only the lazy .FIT decoder chunk (post-race review, ~64 KB gzip) is left
+ *   out of the install and cached on first use (`precachePlan`, list from the Vite build). The self-hosted UI fonts are hashed build files, so they come with the build. Exports therefore work offline even if the user never tapped a download
  *   while online. Prerendered public pages (/, /privacy, /terms) are not cached.
  * - Race pages (/races, /races/[id], …/plan, …/fuel, …/export and their `__data.json`) are network
  *   first; a copy is kept per URL and served only when the network fails.
@@ -19,6 +20,7 @@
 import { self } from '$app/service-worker';
 import { assets, immutable } from '$app/manifest';
 import { dev, version } from '$app/env';
+import lazyOnly from 'virtual:pacecard-lazy-chunks';
 import {
 	CACHE_PREFIX,
 	LEGACY_FONTS_CACHE,
@@ -27,8 +29,8 @@ import {
 	clearsUserCache,
 	isCacheablePage,
 	isDataRequest,
-	isPrecachedAsset,
 	pageCacheKey,
+	precachePlan,
 	siblingPageUrl,
 	strategyFor
 } from '#lib/sw/policy.ts';
@@ -36,11 +38,11 @@ import {
 const BUILD_CACHE = buildCacheName(version);
 const ORIGIN = self.location.origin;
 
-const PRECACHE = [
-	...immutable.map((f) => `/${f.path.replace(/^\//, '')}`),
-	...assets.map((f) => `/${f.path.replace(/^\//, '')}`).filter(isPrecachedAsset)
-];
-const PRECACHED = new Set(PRECACHE);
+const { install: PRECACHE, known: PRECACHED } = precachePlan(
+	immutable.map((f) => f.path),
+	assets.map((f) => f.path),
+	lazyOnly
+);
 
 /** Bumped on every clear, so a page fetched before a sign-out is not stored after it. */
 let generation = 0;

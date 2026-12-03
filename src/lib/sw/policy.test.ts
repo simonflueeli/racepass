@@ -5,6 +5,7 @@ import {
 	isCacheablePage,
 	isPrecachedAsset,
 	pageCacheKey,
+	precachePlan,
 	siblingPageUrl,
 	strategyFor
 } from './policy.ts';
@@ -92,6 +93,45 @@ describe('strategyFor', () => {
 		expect(at('https://fonts.gstatic.com/s/inter/v1/a.woff2')).toBe('network');
 		expect(at('https://js.stripe.com/v3')).toBe('network');
 		expect(at(`https://evil.example/races/${ID}/plan`)).toBe('network');
+	});
+});
+
+describe('precachePlan', () => {
+	const immutable = [
+		'_app/immutable/entry/start.abc.js',
+		'_app/immutable/chunks/pdf-lib.def.js',
+		'_app/immutable/chunks/fit-sdk.123.js',
+		'_app/immutable/assets/app.css'
+	];
+	const assets = ['fonts/Inter_400Regular-latin.ttf', 'og/cheer.png', 'manifest.webmanifest'];
+
+	it('installs the build (export chunks too) without the lazy .FIT decoder', () => {
+		const plan = precachePlan(immutable, assets, ['/_app/immutable/chunks/fit-sdk.123.js']);
+		expect(plan.install).toEqual([
+			'/_app/immutable/entry/start.abc.js',
+			'/_app/immutable/chunks/pdf-lib.def.js',
+			'/_app/immutable/assets/app.css',
+			'/fonts/Inter_400Regular-latin.ttf',
+			'/manifest.webmanifest'
+		]);
+		expect(plan.install).not.toContain('/og/cheer.png');
+	});
+
+	it('still serves the lazy chunk cache-first and stores it on first use', () => {
+		const plan = precachePlan(immutable, assets, ['_app/immutable/chunks/fit-sdk.123.js']);
+		expect(plan.known.has('/_app/immutable/chunks/fit-sdk.123.js')).toBe(true);
+		expect(strategyFor(req('/_app/immutable/chunks/fit-sdk.123.js'), ORIGIN, plan.known)).toBe(
+			'precache'
+		);
+		expect(strategyFor(req('/_app/immutable/chunks/pdf-lib.def.js'), ORIGIN, plan.known)).toBe(
+			'precache'
+		);
+	});
+
+	it('without a lazy list (dev, or the chunk was not found) installs everything', () => {
+		const plan = precachePlan(immutable, assets);
+		expect(plan.install).toContain('/_app/immutable/chunks/fit-sdk.123.js');
+		expect(plan.install.length).toBe(plan.known.size);
 	});
 });
 

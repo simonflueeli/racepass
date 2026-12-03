@@ -31,10 +31,14 @@ declare global {
 		STRIPE_SECRET_KEY?: string;
 		/** Signing secret of the webhook endpoint (whsec_…). */
 		STRIPE_WEBHOOK_SECRET?: string;
-		/** Price id of the Race Pass (EUR 19, one-time, tax inclusive). */
+		/** Price id of the Race Pass in EUR (one-time, tax inclusive). */
 		STRIPE_PRICE_RACE_PASS?: string;
-		/** Price id of the Season Pass (EUR 49, one-time, tax inclusive). */
+		/** Price id of the Season Pass in EUR (one-time, tax inclusive). */
 		STRIPE_PRICE_SEASON_PASS?: string;
+		/** Race Pass price id in CHF. Unset: CHF buyers are charged the EUR price. */
+		STRIPE_PRICE_RACE_PASS_CHF?: string;
+		/** Season Pass price id in CHF. Unset: CHF buyers are charged the EUR price. */
+		STRIPE_PRICE_SEASON_PASS_CHF?: string;
 	}
 
 	interface SessionUser {

@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import AppShell from '#lib/components/app/AppShell.svelte';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
+	import { formatMinor } from '#lib/currency.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -74,7 +75,14 @@
 					<li
 						class="flex items-center justify-between gap-3 rounded-2xl border border-line bg-card px-4 py-3 text-sm"
 					>
-						<span class="font-semibold break-words">{passLabel(p)}</span>
+						<span class="font-semibold break-words">
+							{passLabel(p)}
+							{#if p.amountTotal !== null && p.currency}
+								<span class="font-normal text-muted" data-testid="pass-amount">
+									· {formatMinor(p.amountTotal, p.currency)}
+								</span>
+							{/if}
+						</span>
 						<span class="shrink-0 text-muted">{passState(p)}</span>
 					</li>
 				{/each}

@@ -14,6 +14,8 @@ import { getOwnedRace } from './guards';
 import { isDevToolsEnabled } from './devtools';
 import { verifyWebhookEvent, type Stripe, type StripeApi, type StripeEnv } from './stripe';
 import { logEvent } from '#lib/error-log.ts';
+import { priceMinor, type Currency } from '#lib/currency.ts';
+import { pickPrice } from './currency';
 
 export type PassKind = 'race_pass' | 'season_pass';
 export const PASS_KINDS: readonly PassKind[] = ['race_pass', 'season_pass'];
@@ -260,6 +262,8 @@ export interface CheckoutRequest {
 	user: { id: string; email: string };
 	kind: PassKind;
 	raceId?: string | null;
+	/** Wanted currency (validated by the caller); default EUR. Only picks the Price id. */
+	currency?: Currency;
 	env: Partial<StripeEnv> | undefined;
 	origin: string;
 	isDev: boolean;
@@ -272,7 +276,9 @@ export interface CheckoutRequest {
 }
 
 /** Validates the purchase and returns where to send the browser (Stripe or the dev test checkout). */
-export async function createCheckout(req: CheckoutRequest): Promise<{ url: string }> {
+export async function createCheckout(
+	req: CheckoutRequest
+): Promise<{ url: string; currency: Currency; fellBack: boolean }> {
 	const { db, user: u, kind, env } = req;
 	let raceId: string | null = null;
 	if (req.raceId) raceId = (await getOwnedRace(db, u.id, req.raceId)).id;
@@ -291,10 +297,12 @@ export async function createCheckout(req: CheckoutRequest): Promise<{ url: strin
 
 	const waiver = { withdrawalWaiverAt: new Date(req.withdrawalWaiverAt).toISOString() };
 
+	const wanted = req.currency ?? 'eur';
+
 	if (req.stripe) {
-		const price =
-			kind === 'race_pass' ? env?.STRIPE_PRICE_RACE_PASS : env?.STRIPE_PRICE_SEASON_PASS;
+		const { price, currency, fellBack } = pickPrice(env, kind, wanted);
 		if (!price) error(503, 'Payments are not configured');
+		if (fellBack) logEvent('warn', 'chf_price_missing', { kind });
 		const session = await req.stripe.checkout.sessions.create({
 			mode: 'payment',
 			line_items: [{ price, quantity: 1 }],
@@ -303,8 +311,10 @@ export async function createCheckout(req: CheckoutRequest): Promise<{ url: strin
 			billing_address_collection: 'auto',
 			customer_email: u.email,
 			client_reference_id: u.id,
-			metadata: { userId: u.id, kind, raceId: raceId ?? '', ...waiver },
-			payment_intent_data: { metadata: { userId: u.id, kind, raceId: raceId ?? '', ...waiver } },
+			metadata: { userId: u.id, kind, raceId: raceId ?? '', currency, ...waiver },
+			payment_intent_data: {
+				metadata: { userId: u.id, kind, raceId: raceId ?? '', currency, ...waiver }
+			},
 			custom_text: {
 				submit: {
 					message:
@@ -316,13 +326,13 @@ export async function createCheckout(req: CheckoutRequest): Promise<{ url: strin
 			cancel_url: cancel
 		});
 		if (!session.url) error(502, 'Stripe did not return a checkout URL');
-		return { url: session.url };
+		return { url: session.url, currency, fellBack };
 	}
 
 	if (isDevToolsEnabled(req.isDev, env)) {
-		const q = new URLSearchParams({ kind });
+		const q = new URLSearchParams({ kind, currency: wanted });
 		if (raceId) q.set('race', raceId);
-		return { url: `/dev/checkout?${q.toString()}` };
+		return { url: `/dev/checkout?${q.toString()}`, currency: wanted, fellBack: false };
 	}
 	error(503, 'Payments are not configured');
 }
@@ -331,13 +341,16 @@ export async function createCheckout(req: CheckoutRequest): Promise<{ url: strin
 export function devCheckoutSession(
 	userId: string,
 	kind: PassKind,
-	raceId: string | null
+	raceId: string | null,
+	currency: Currency = 'eur'
 ): CheckoutSessionLike {
 	return {
 		id: `${DEV_SESSION_PREFIX}${crypto.randomUUID().replace(/-/g, '')}`,
 		payment_status: 'paid',
 		client_reference_id: userId,
-		metadata: { userId, kind, raceId: raceId ?? '' }
+		metadata: { userId, kind, raceId: raceId ?? '', currency },
+		amount_total: priceMinor(currency, kind),
+		currency
 	};
 }
 

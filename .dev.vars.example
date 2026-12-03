@@ -29,6 +29,10 @@ STRIPE_WEBHOOK_SECRET=
 # Price ids (price_…): Race Pass EUR 19 and Season Pass EUR 49, one-time, tax behaviour inclusive.
 STRIPE_PRICE_RACE_PASS=
 STRIPE_PRICE_SEASON_PASS=
+# The same two passes as CHF prices (one-time, tax inclusive). Optional: while unset, CHF buyers
+# are charged the EUR price (and told so before checkout).
+STRIPE_PRICE_RACE_PASS_CHF=
+STRIPE_PRICE_SEASON_PASS_CHF=
 
 # Race-week weather (MET Norway). Their terms require an identifying User-Agent with a contact
 # (site URL; never a personal email). Default: "Pacecard/1.0 https://<BETTER_AUTH_URL host>".
@@ -36,5 +40,6 @@ WEATHER_USER_AGENT=
 
 # Local development and e2e ONLY. Exposes GET /api/dev/outbox, POST /api/dev/grant,
 # POST /api/dev/weather (weather cron with a fixture forecast) and, without STRIPE_SECRET_KEY,
-# the test checkout. Never set in production.
+# the test checkout. Also honours an `x-dev-country: CH` request header (fakes the Cloudflare
+# visitor country for currency selection). Never set in production.
 ENABLE_DEV_OUTBOX=1

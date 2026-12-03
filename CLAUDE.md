@@ -23,7 +23,9 @@ change it only on purpose, since UI and server code depend on it.
   page pricing says. Per-section targets, fuel, cheer link and exports are paid.
 - MVP supports all distance types (sprint, olympic, 70.3, full, custom); marketing focuses on 70.3/full.
 - English only for MVP; keep copy in components simple to translate later.
-- Prices in EUR only for MVP.
+- Prices in EUR and CHF: Switzerland/Liechtenstein default to CHF (Cloudflare country), everyone else EUR, with a
+  switch on `/pass` and the landing pricing (cookie `pc_currency`). Display amounts live in `src/lib/currency.ts`;
+  the charge is the per-currency Stripe Price id chosen server-side (`src/lib/server/currency.ts`).
 - Brand in the UI: "Pacecard"; paid unlock: "Race Pass" / "Season Pass".
 - Course map MVP: own SVG rendering of the route (no map tiles); MapLibre later if needed.
 - Node 22.17+ is required (SvelteKit 3). Use npm (not pnpm).
@@ -33,7 +35,7 @@ change it only on purpose, since UI and server code depend on it.
 - SvelteKit + TypeScript on Cloudflare Workers (`@sveltejs/adapter-cloudflare`), single Worker
 - Cloudflare D1 via Drizzle ORM; R2 for files; Cron Triggers for race-week weather
 - Better Auth (magic link + Google), Resend for email
-- Stripe Checkout + Stripe Tax for Race Pass €19 / Season Pass €49 (we handle VAT filing ourselves)
+- Stripe Checkout + Stripe Tax for Race Pass €19 / CHF 19 and Season Pass €49 / CHF 49 (we handle VAT filing ourselves)
 - Tailwind CSS v4; MapLibre + OpenFreeMap; @garmin/fitsdk; pdf-lib + @pdf-lib/fontkit (client-side exports)
 - Vitest + Playwright (e2e port 4173, override with `PW_PORT` for parallel worktrees); GitHub Actions → Wrangler
 

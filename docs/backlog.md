@@ -14,7 +14,7 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
 - Cloudflare rate-limiting rule on `/login` and `/api/auth/*` (magic-link email bombing) and on
   `/api/races` POST. Needs the owner's Cloudflare account.
 - Owner accounts/config: Cloudflare (D1 id, R2 bucket, API token secret in GitHub), Stripe
-  (EUR 19 / 49 prices, Stripe Tax origin address, webhook + 4 events), Resend (domain, EMAIL_FROM),
+  (EUR 19 / 49 prices and CHF prices (set the amounts to your decision, update `PRICES.chf` in `src/lib/currency.ts`, add `STRIPE_PRICE_RACE_PASS_CHF` / `STRIPE_PRICE_SEASON_PASS_CHF` secrets), Stripe Tax origin address, webhook + 4 events), Resend (domain, EMAIL_FROM),
   `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`. VAT registration (EU non-Union OSS, Swiss VAT) with an
   accountant.
 - Validate the engine on real GPX exports (race websites, Garmin, Komoot, Strava), ideally the

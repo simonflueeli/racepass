@@ -92,7 +92,26 @@ describe('POST /api/checkout', () => {
 		const res = await checkout(
 			ev(post({ kind: 'race_pass', raceId: 'r1', withdrawalWaiver: true }))
 		);
-		expect(await res.json()).toEqual({ url: '/dev/checkout?kind=race_pass&race=r1' });
+		expect(await res.json()).toEqual({
+			url: '/dev/checkout?kind=race_pass&currency=eur&race=r1',
+			currency: 'eur',
+			fellBack: false
+		});
+	});
+
+	it('passes a validated currency through; rejects unknown ones', async () => {
+		h.env = { ENABLE_DEV_OUTBOX: '1' };
+		const res = await checkout(
+			ev(post({ kind: 'race_pass', raceId: 'r1', currency: 'chf', withdrawalWaiver: true }))
+		);
+		expect(await res.json()).toMatchObject({ currency: 'chf' });
+		expect(
+			await status(
+				checkout(
+					ev(post({ kind: 'race_pass', raceId: 'r1', currency: 'usd', withdrawalWaiver: true }))
+				)
+			)
+		).toBe(400);
 	});
 
 	it('400 without the withdrawal waiver consent', async () => {

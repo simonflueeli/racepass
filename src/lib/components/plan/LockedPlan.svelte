@@ -3,6 +3,7 @@
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
 	import AppShell from '#lib/components/app/AppShell.svelte';
 	import Cta from '#lib/components/app/Cta.svelte';
+	import RacePassPrice from '#lib/components/app/RacePassPrice.svelte';
 	import LockedTeaser from '#lib/components/app/LockedTeaser.svelte';
 	import type { Snippet } from 'svelte';
 	import type { LockedPlanData } from '#lib/server/plans.ts';
@@ -35,7 +36,7 @@
 	</section>
 	<LockedTeaser />
 	<div class="px-4 pt-5 pb-8">
-		<Cta href={`${resolve('/pass')}?race=${data.race.id}`}>Get Race Pass · €19</Cta>
+		<Cta href={`${resolve('/pass')}?race=${data.race.id}`}>Get Race Pass · <RacePassPrice /></Cta>
 		<p class="mt-3 px-1 text-xs text-muted">One-time payment. No subscription.</p>
 	</div>
 	{@render children?.()}

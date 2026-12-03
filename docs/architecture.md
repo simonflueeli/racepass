@@ -26,7 +26,7 @@ https://claude.ai/artifact/4gMFN8ZnvsQw7aBMXu6Myh. 13 artboards: 10 phone screen
 | 0 · Home (`Home`) | Returning user | Next-race card (countdown, plan time, elevation sparkline, weather/cheer chips); past races with review status or "Add .FIT"; avatar; "Plan a new race" |
 | 1 · Course upload (`Main`) | Step 1 of 2 | Race name, distance chip, date + start time; GPX upload; route map with aid stations; elevation profile; distance, climbing, key climbs; tap map to add aid stations; optional run course |
 | 2 · Athlete inputs (`Inputs`) | Step 2 of 2 | Goal finish strong / target time; swim pace; FTP; position TT/road; run threshold; weight; sweat rate; salty sweater; no-power-meter fallback |
-| Paywall (`Paywall`) | Conversion | Free prediction shown; Race Pass €19; Season Pass €49 / 12 months; one-time payment; restore purchase |
+| Paywall (`Paywall`) | Conversion | Free prediction shown; Race Pass €19 (CHF 19 in Switzerland/Liechtenstein, switchable); Season Pass €49 / CHF 49 / 12 months; one-time payment; restore purchase |
 | 3 · Race plan (`Plan`) | Core output | Finish + range (4:50–5:04); split bar; leg times; race-week weather banner; bike card (avg 205 W, NP 212, IF 0.76) with per-section power and climb caps; run in 3 blocks; swim pace, T1, T2; share |
 | 4 · Fuel plan (`Nutrition`) | Nutrition | 80 g carbs/h, 700 ml/h, 700 mg sodium/h; timeline from −3:00 through bike and run tied to km, aid stations, terrain; caffeine; over-drinking note; print sticker |
 | 5 · Cheer link (`Cheer`) | Public, no login | Clock times per spectator spot; "planned, not live"; add to calendar; send to family; "make your own plan" |
@@ -35,7 +35,7 @@ https://claude.ai/artifact/4gMFN8ZnvsQw7aBMXu6Myh. 13 artboards: 10 phone screen
 | Lock screen (`LockScreen`) | Phone image | Target, legs with cues, fuel |
 | Sticker sheet (`Sticker`) | A4 print | Top tube 230×30 mm, run 150×28 mm, stem 50×50 mm, transition box 120×30 mm with T1 checklist |
 | Desktop plan (`Desktop`) | Wide view | Tabs plan/fuel/cheer/review; bike pacing chart per loop; section table (terrain, target, speed, split, cue); fuel list; cheer link copy |
-| Landing (`Landing`) | Marketing | Hero, 3 steps, features, pricing Free/€19/€49, FAQ, log in, not-affiliated disclaimer |
+| Landing (`Landing`) | Marketing | Hero, 3 steps, features, pricing Free/€19/€49 (or CHF), FAQ, log in, not-affiliated disclaimer |
 
 Implied but not shown: sign-in, checkout, editing a built plan, aid-station editing, settings, data deletion, race-week email. Run course is optional, so the run plan must work from distance alone.
 
@@ -196,6 +196,7 @@ Paid access rule: full plan only if an active entitlement for that race_id exist
 - **Privacy (GDPR, Swiss revDSG):** minimal data; raw .FIT on device by default; D1/R2 EU jurisdiction; export + deletion; privacy policy and terms before launch; cookieless analytics.
 - **Cheer link:** planned times + first name only; slug = name + 4 random chars; owner can disable; `noindex`.
 - **Payments:** entitlements only from the verified Stripe webhook (checkout.session.completed, charge.refunded); idempotent on Stripe event id.
+- **Currency:** EUR or CHF. Default from Cloudflare's visitor country (`request.cf.country` / `cf-ipcountry`; CH and LI → CHF), overridden by the `pc_currency` cookie set by the switch on `/pass` and the landing pricing. The client sends only `currency`; the server maps it to the Stripe Price id (`STRIPE_PRICE_*` for EUR, `STRIPE_PRICE_*_CHF` for CHF) and falls back to EUR (telling the buyer) when the CHF price is not configured. `entitlement.amount_total`/`currency` record what was paid and show on /account. Display amounts: `src/lib/currency.ts`.
 - **Auth:** HttpOnly cookies; SvelteKit CSRF protection; magic links 15 min, single use; rate limits on sign-in and /api/predict.
 - **Uploads:** GPX ≤ 10 MB parsed in browser; server accepts the processed profile (Zod, capped point count) + raw file for storage.
 - **Performance:** prediction < 2 s on mid-range phone; landing LCP < 2 s on 4G; < 200 KB JS on first app load.
@@ -343,7 +344,7 @@ First tasks:
 Open questions:
 
 - Brand: Pacecard (mockups) vs RacePass (folder) — Race Pass is the paid tier. Domain availability?
-- Prices in EUR only, or CHF too?
+- ~~Prices in EUR only, or CHF too?~~ Decided: EUR + CHF (CH/LI default to CHF, switch on /pass and landing).
 - Does the free prediction show leg splits or only the finish time? (Paywall shows only finish.)
 - Sprint/Olympic in MVP, or 70.3 and full only?
 - Printed vinyl: partner, price, countries?

@@ -45,17 +45,20 @@
 
 	<h2>4. Passes and prices</h2>
 	<ul>
-		<li><b>Race Pass</b>: EUR 19. Unlocks the full plan, exports and cheer link for one race.</li>
 		<li>
-			<b>Season Pass</b>: EUR 49. Unlocks them for any number of your races for 12 months from
-			purchase.
+			<b>Race Pass</b>: EUR 19 (CHF 19 for customers in Switzerland and Liechtenstein, or whenever
+			you choose CHF at checkout). Unlocks the full plan, exports and cheer link for one race.
+		</li>
+		<li>
+			<b>Season Pass</b>: EUR 49 (CHF 49). Unlocks them for any number of your races for 12 months
+			from purchase.
 		</li>
 	</ul>
 	<p>
-		Prices are in euros, one-time payments (no subscription, no automatic renewal) and include VAT
-		where it applies; the amount including tax is shown at checkout. Payment is handled by Stripe.
-		Features can be improved over time; we will not remove the core features of a pass you have
-		already bought during its term.
+		Prices are in euros or Swiss francs (you can choose on the pass page), one-time payments (no
+		subscription, no automatic renewal) and include VAT where it applies; the amount including tax
+		is shown at checkout. Payment is handled by Stripe. Features can be improved over time; we will
+		not remove the core features of a pass you have already bought during its term.
 	</p>
 
 	<h2>5. Immediate delivery and withdrawal right</h2>

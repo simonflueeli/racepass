@@ -7,6 +7,7 @@
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
 	import CheerControl from '#lib/components/plan/CheerControl.svelte';
 	import Cta from '#lib/components/app/Cta.svelte';
+	import RacePassPrice from '#lib/components/app/RacePassPrice.svelte';
 	import LockedTeaser from '#lib/components/app/LockedTeaser.svelte';
 	import PredictionSummary from '#lib/components/app/PredictionSummary.svelte';
 	import WeatherCard from '#lib/components/plan/WeatherCard.svelte';
@@ -160,7 +161,7 @@
 		<LockedTeaser />
 
 		<div class="px-4 pt-5">
-			<Cta href={passHref}>Get Race Pass · €19</Cta>
+			<Cta href={passHref}>Get Race Pass · <RacePassPrice /></Cta>
 			<p class="mt-3 px-1 text-xs text-muted">One-time payment. No subscription.</p>
 		</div>
 	{/if}

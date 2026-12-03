@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { gotoApp, trackCsp, uniqueEmail, signIn } from './helpers';
+import { gotoApp, saveFixtureRace, trackCsp, uniqueEmail, signIn } from './helpers';
 
 test('security headers on a prerendered page and a dynamic page', async ({ request }) => {
 	for (const path of ['/', '/privacy', '/login']) {
@@ -56,4 +56,37 @@ test('signed-in pages: no CSP violations', async ({ page }) => {
 		await gotoApp(page, path);
 	}
 	csp.expectNone();
+});
+
+test('sign-in never puts the email address in the URL', async ({ page }) => {
+	await gotoApp(page, '/login');
+	await page.getByLabel('Email').fill(uniqueEmail('nourl'));
+	await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
+	await expect(page).toHaveURL(/\/login\/check-email$/);
+	await expect(page.getByText('We sent a sign-in link to your inbox.')).toBeVisible();
+});
+
+test('race with a Race Pass: delete warns, /account then lists "Race Pass (race deleted)"; race API is paywalled', async ({
+	page
+}) => {
+	const raceId = await saveFixtureRace(page, { name: 'Pass Loss 70.3', emailPrefix: 'passloss' });
+	// Without access the race API returns the free prediction fields only.
+	const free = (await (await page.request.get(`/api/races/${raceId}`)).json()) as {
+		plan: { prediction: Record<string, unknown> };
+	};
+	expect(Object.keys(free.plan.prediction).sort()).toEqual(
+		['bikeS', 'engineVersion', 'rangeS', 'runS', 'swimS', 't1S', 't2S', 'totalS'].sort()
+	);
+
+	expect((await page.request.post('/api/dev/grant', { data: { raceId } })).status()).toBe(200);
+	await gotoApp(page, `/races/${raceId}`);
+	await page.getByRole('button', { name: 'Delete race' }).click();
+	await expect(page.getByTestId('race-pass-loss-warning')).toHaveText(
+		'Your Race Pass for this race will be lost.'
+	);
+	await page.getByRole('button', { name: 'Yes, delete race' }).click();
+	await expect(page).toHaveURL(/\/races$/);
+
+	await gotoApp(page, '/account');
+	await expect(page.getByTestId('passes')).toContainText('Race Pass (race deleted)');
 });

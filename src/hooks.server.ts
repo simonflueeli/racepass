@@ -1,5 +1,5 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
-import { dev } from '$app/env';
+import { building, dev } from '$app/env';
 import { handleCaught, logEvent } from '#lib/error-log.ts';
 import { getEnv } from '#lib/server/bindings.ts';
 import { getAuth } from '#lib/server/auth.ts';
@@ -12,10 +12,10 @@ let configChecked = false;
  * missing. Auth itself then refuses to start (`createAuth` throws), so sign-in fails closed.
  */
 function checkConfigOnce() {
-	if (configChecked) return;
+	if (configChecked || building) return; // no Worker env while prerendering
 	configChecked = true;
 	const env = getEnv();
-	if (!env?.DB) return; // prerender
+	if (!env?.DB) return;
 	const missing = missingAuthConfig(env, dev);
 	if (missing.length) logEvent('error', 'config_missing', { missing: missing.join(',') });
 	if (!env.RESEND_API_KEY && !isDevToolsEnabled(dev, env)) {

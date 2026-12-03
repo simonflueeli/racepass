@@ -8,3 +8,10 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
   X-Frame-Options: DENY
   Content-Security-Policy: frame-ancestors 'none'
+
+# The service worker must never be served from an HTTP cache, or updates are delayed (browsers
+# already revalidate it, this makes it explicit). The manifest likewise.
+/service-worker.js
+  Cache-Control: no-cache
+/manifest.webmanifest
+  Cache-Control: no-cache

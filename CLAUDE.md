@@ -10,8 +10,9 @@ Collaborative copy: https://claude.ai/artifact/LkvUc52ba5mJhVa3SfkS2z
 
 ## Status
 
-Done: M0 scaffold, landing page, M1 engine (1.0.2), M2 free flow. In progress: M3 accounts,
-wiring the free flow to the real engine (the fake fallback in `src/lib/dev/` is to be removed).
+Done: M0 scaffold, landing, M1 engine (1.0.2), M2 free flow, M3 accounts, M4 Stripe + full plan,
+M5 exports + cheer link + PWA offline, launch hardening (CSP, error ids, legal drafts, self-hosted
+fonts). Next: backlog polish, then M6 weather / M7 review. Owner tasks: see `docs/backlog.md`.
 The engine contract is `src/lib/engine/types.ts` + the signatures in `src/lib/engine/index.ts`:
 change it only on purpose, since UI and server code depend on it.
 

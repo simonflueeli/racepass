@@ -15,7 +15,7 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
 - Lawyer review of the privacy policy and terms drafts (`/privacy`, `/terms`), fill every
   `[OWNER: ...]` placeholder (company, address, contact email, governing law, retention, refund
   policy) and remove the "Draft" note (`src/lib/components/LegalPage.svelte`). Confirm D1/R2 EU
-  jurisdiction. Optionally self-host the Google Fonts (CSP and privacy text then simplify).
+  jurisdiction.
 
 ## Polish
 

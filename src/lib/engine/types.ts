@@ -91,6 +91,11 @@ export interface AthleteInputs {
 	weightKg: number;
 	sweatLPerH: number;
 	salty: boolean;
+	/**
+	 * Effective drag (CdA) multiplier from post-race calibration (M7); 1 or omitted = the
+	 * position default. Also absorbs rolling resistance and drafting differences.
+	 */
+	cdaFactor?: number;
 }
 
 export type Goal = { type: 'finish_strong' } | { type: 'target'; timeS: number };
@@ -200,4 +205,125 @@ export interface RacePlan extends Prediction {
 		items: FuelItem[];
 	};
 	cheer: CheerSpot[];
+}
+
+// ---------- Post-race review (M7) ----------
+
+/** Actual leg times; null when unknown (e.g. no transition markers in the file). */
+export interface ActualLegs {
+	swimS: number | null;
+	t1S: number | null;
+	bikeS: number | null;
+	t2S: number | null;
+	runS: number | null;
+}
+
+/** What the athlete rode on one planned bike section (mapped by distance along the leg). */
+export interface ActualBikeSection {
+	sectionIndex: number;
+	durationS: number;
+	/** Null without power data. */
+	avgW: number | null;
+	npW: number | null;
+	speedKmh: number;
+}
+
+/** Actual pace on one planned run block (index into `RacePlan.run.blocks`). */
+export interface ActualRunBlock {
+	index: number;
+	durationS: number;
+	paceSPerKm: number;
+}
+
+/** Optional self-report after the race. */
+export interface FuelReport {
+	carbs: 'all' | 'most' | 'half' | 'little' | null;
+	fluid: 'more' | 'planned' | 'less' | null;
+	stomach: 'none' | 'mild' | 'bad' | null;
+}
+
+/** Compact summary of the race as raced: derived on the device, never the raw file. */
+export interface ActualRace {
+	source: 'fit' | 'manual';
+	legs: ActualLegs;
+	bike: { avgW: number | null; npW: number | null; sections: ActualBikeSection[] };
+	/** `kmPaces`: s per km for each full km of the run (last partial km normalised). */
+	run: { blocks: ActualRunBlock[]; kmPaces: number[] };
+	/** Average heart rate per leg, bpm. */
+	hr: { swim: number | null; bike: number | null; run: number | null };
+	fuel?: FuelReport | null;
+}
+
+export type LegKey = 'swim' | 't1' | 'bike' | 't2' | 'run';
+
+export interface LegCompare {
+	leg: LegKey;
+	plannedS: number;
+	actualS: number | null;
+	/** actual − planned; positive = slower. */
+	deltaS: number | null;
+}
+
+export interface BikeSectionCompare {
+	sectionIndex: number;
+	label: string;
+	loop: number;
+	kind: SectionKind;
+	/** Planned steady target or climb cap (null without power). */
+	plannedW: number | null;
+	capW: number | null;
+	actualW: number | null;
+	actualNpW: number | null;
+	plannedS: number;
+	actualS: number | null;
+	deltaS: number | null;
+	/** actual / cap − 1 on capped climbs (0.08 = 8% over). */
+	overCap: number | null;
+}
+
+export interface RunBlockCompare {
+	index: number;
+	label: RunBlock['label'];
+	startM: number;
+	endM: number;
+	plannedPaceSPerKm: number;
+	actualPaceSPerKm: number | null;
+	deltaSPerKm: number | null;
+}
+
+export interface RaceReview {
+	plannedS: number;
+	/** Null unless every leg is known. */
+	actualS: number | null;
+	deltaS: number | null;
+	legs: LegCompare[];
+	bikeSections: BikeSectionCompare[];
+	runBlocks: RunBlockCompare[];
+	/** Time-weighted power over cap on capped climbs (0.08 = 8% over); null without data. */
+	climbsOverCap: number | null;
+	/** 1-based km from which the run stayed clearly slower than planned; null = no fade. */
+	runFadeFromKm: number | null;
+	/** One short line, e.g. "Bike: rode climbs 8% over cap, lost ~2 min on the run". */
+	headline: string;
+	/** Further short lines (swim, transitions, fade, fuel). */
+	details: string[];
+}
+
+export type CalibrationKey = 'swim' | 'bike' | 'run';
+
+export interface CalibrationSuggestion {
+	key: CalibrationKey;
+	field: 'swimPaceSPer100m' | 'cdaFactor' | 'runThresholdSPerKm';
+	from: number;
+	/** Bounded, damped step towards `implied`. */
+	to: number;
+	/** Value that would have reproduced this race exactly. */
+	implied: number;
+	reason: string;
+}
+
+export interface Calibration {
+	suggestions: CalibrationSuggestion[];
+	/** Why a leg was not calibrated (missing data, pacing problem, ...). */
+	notes: string[];
 }

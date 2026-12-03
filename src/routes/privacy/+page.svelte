@@ -59,9 +59,11 @@
 			browser. They are not uploaded.
 		</li>
 		<li>
-			<b>.FIT files.</b> Raw .FIT files from your watch stay on your device. Post-race review is not part
-			of the current release; if we add it, uploading a .FIT file to our servers will be optional and
-			require your explicit choice.
+			<b>.FIT files.</b> For the post-race review, .FIT files from your watch are read in your browser.
+			We store only the derived summary (leg times, power, pace and heart-rate averages per leg and course
+			section) and your optional fuel answers. The original file is uploaded only if you tick "Keep the
+			original file in my account"; it is then part of your data export and deleted with the review, the
+			race or your account.
 		</li>
 		<li>
 			<b>Offline copy.</b> To work at the race, the app stores its own files and your viewed plans in

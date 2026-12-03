@@ -7,7 +7,8 @@
 	import type { LockedPlanData } from '#lib/server/plans.ts';
 	import { formatDuration } from '#lib/format.ts';
 
-	let { data, what }: { data: LockedPlanData; what: 'race plan' | 'fuel plan' } = $props();
+	let { data, what }: { data: LockedPlanData; what: 'race plan' | 'fuel plan' | 'race review' } =
+		$props();
 </script>
 
 <AppShell>
@@ -15,8 +16,13 @@
 	<section class="px-6 pt-2" data-testid="plan-locked">
 		<h1 class="num text-[44px] leading-[0.95] font-extrabold uppercase">Your {what}</h1>
 		<p class="mt-2 text-sm text-muted">
-			{data.race.name} · predicted finish {formatDuration(data.prediction.totalS)}. Race Pass
-			unlocks power targets per section, run pacing and a fuel timeline.
+			{data.race.name} · predicted finish {formatDuration(data.prediction.totalS)}.
+			{#if what === 'race review'}
+				Race Pass unlocks the post-race review: plan vs actual from your .FIT file, climb power
+				against your caps, and better numbers for your next race.
+			{:else}
+				Race Pass unlocks power targets per section, run pacing and a fuel timeline.
+			{/if}
 		</p>
 	</section>
 	<LockedTeaser />

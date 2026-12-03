@@ -1,14 +1,15 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 
-	let { raceId, active }: { raceId: string; active: 'plan' | 'fuel' | 'export' } = $props();
+	let { raceId, active }: { raceId: string; active: 'plan' | 'fuel' | 'export' | 'review' } =
+		$props();
 
 	const tabBase = 'py-2.5 text-sm no-underline';
 	const on = 'font-semibold border-b-2 border-accent';
 	const off = 'font-medium text-muted';
 </script>
 
-<!-- Desktop top bar (shown from 1024 px up). Review and Cheer link arrive in later milestones. -->
+<!-- Desktop top bar (shown from 1024 px up). -->
 <nav
 	class="hidden items-center justify-between gap-4 border-b border-line bg-ground px-8 py-4 lg:flex"
 	aria-label="Race sections"
@@ -45,7 +46,13 @@
 		<a href="{resolve('/races/[id]/plan', { id: raceId })}#cheer" class="{tabBase} {off}">
 			Cheer link
 		</a>
-		<span class="{tabBase} {off} opacity-60" aria-disabled="true" title="Coming soon">Review</span>
+		<a
+			href={resolve('/races/[id]/review', { id: raceId })}
+			class="{tabBase} {active === 'review' ? on : off}"
+			aria-current={active === 'review' ? 'page' : undefined}
+		>
+			Review
+		</a>
 	</div>
 	<div class="flex items-center gap-2.5">
 		<a

@@ -281,5 +281,54 @@ export const config = {
 	cheer: {
 		/** s. "Be there by" margin before the finish time (mockup: 12 min). */
 		finishEarlyS: 12 * 60
+	},
+
+	/** Post-race review verdict (M7). */
+	review: {
+		/** fraction. Climb power more than this over the cap counts as "over cap". */
+		climbOverCapTolerance: 0.03,
+		/** fraction. Bike average power more than this above the plan counts as over-paced. */
+		bikeOverPlanTolerance: 0.04,
+		/** s. Leg deltas smaller than this are "on plan". */
+		legDeltaMinS: 60,
+		/** s. Transitions (T1 + T2) more than this over plan get a line. */
+		transitionsDeltaMinS: 30,
+		/** fraction. A km slower than planned by more than this counts towards a fade. */
+		fadeSlowerFraction: 0.04,
+		/** fraction of run. A fade is only reported from this point on (early kms are noise). */
+		fadeMinFraction: 0.25,
+		/** count. Faster kms allowed inside a fade (aid-station surges, a downhill). */
+		fadeExceptions: 1
+	},
+
+	/**
+	 * Personal calibration from a review (M7). Each step moves an input only part of the way to
+	 * the value that would have reproduced the race (`blend`), and at most by the max step: one
+	 * race is noisy (course length, wind, a bad day).
+	 */
+	calibration: {
+		/** fraction. Share of the gap between current and implied value applied per review. */
+		blend: 0.5,
+		/** s per 100 m. Largest swim pace change per review; smaller changes are skipped. */
+		swimMaxStepS: 5,
+		swimMinChangeS: 1,
+		/** s per 100 m. Implied swim paces outside this range are bad data (wrong file or course). */
+		swimPaceBounds: [50, 300] as [number, number],
+		/** fraction of current. Largest run threshold change per review; smaller ones skipped. */
+		runMaxStepFraction: 0.03,
+		runMinChangeS: 2,
+		/** Slower-than-planned runs are not blamed on fitness when the climbs were over the cap. */
+		runOverpacedGuard: true,
+		/** dimensionless. Largest CdA factor change per review and the absolute bounds. */
+		cdaMaxStep: 0.06,
+		cdaMin: 0.75,
+		cdaMax: 1.35,
+		cdaMinChange: 0.01,
+		/** fraction of bike time. Power data needed on at least this share to calibrate aero. */
+		bikeMinPowerCoverage: 0.8,
+		/** Bisection range and steps when solving the implied CdA factor. */
+		solveLo: 0.5,
+		solveHi: 2,
+		solveIterations: 40
 	}
 };

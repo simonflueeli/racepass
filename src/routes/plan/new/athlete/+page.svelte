@@ -7,7 +7,8 @@
 	import FieldRow from '#lib/components/app/FieldRow.svelte';
 	import Segmented from '#lib/components/app/Segmented.svelte';
 	import { loadDraft, loadProfile, patchDraft, saveProfile } from '#lib/draft/store.ts';
-	import type { AthleteDraft, FtpMode } from '#lib/draft/types.ts';
+	import type { AthleteDraft, AthleteProfile, FtpMode } from '#lib/draft/types.ts';
+	import type { AthleteInputs } from '#lib/engine-client.ts';
 	import { formatHM, formatPace, parseDuration, parseNumber } from '#lib/format.ts';
 
 	type GoalType = 'finish_strong' | 'target';
@@ -24,6 +25,8 @@
 	let weightText = $state('');
 	let sweatText = $state('');
 	let salt = $state<'normal' | 'salty'>('normal');
+	/** Calibrated drag factor from a race review (M7); not edited here, carried along. */
+	let cdaFactor = $state<number | undefined>(undefined);
 
 	let submitted = $state(false);
 	let touched = $state<Record<string, boolean>>({});
@@ -43,6 +46,19 @@
 		weightText = String(a.inputs.weightKg);
 		sweatText = String(a.inputs.sweatLPerH);
 		salt = a.inputs.salty ? 'salty' : 'normal';
+		cdaFactor = a.inputs.cdaFactor;
+	}
+
+	/** Signed in: the account copy of the profile (updated by a review), or null. */
+	async function accountProfile(): Promise<{ inputs: AthleteInputs; updatedAt: number } | null> {
+		try {
+			const res = await fetch('/api/me/profile');
+			if (!res.ok) return null;
+			type Body = { profile: { inputs: AthleteInputs; updatedAt: number } | null };
+			return (await res.json<Body>()).profile;
+		} catch {
+			return null;
+		}
 	}
 
 	onMount(async () => {
@@ -53,7 +69,18 @@
 		}
 		if (d.athlete) fill(d.athlete);
 		else {
-			const profile = await loadProfile();
+			const [local, account] = await Promise.all([loadProfile(), accountProfile()]);
+			// The newer of the device and account copies (a review may have updated the account).
+			let profile: AthleteProfile | null = local;
+			if (account && account.updatedAt > (local?.updatedAt ?? 0)) {
+				profile = {
+					inputs: account.inputs,
+					// The account stores the derived FTP, so a 20-minute entry comes back as FTP.
+					ftpMode: account.inputs.ftpW === null ? 'none' : 'ftp',
+					twentyMinW: null,
+					updatedAt: account.updatedAt
+				};
+			}
 			if (profile) fill(profile);
 		}
 		ready = true;
@@ -116,11 +143,17 @@
 				runThresholdSPerKm: runS as number,
 				weightKg: weight as number,
 				sweatLPerH: sweat as number,
-				salty: salt === 'salty'
+				salty: salt === 'salty',
+				...(cdaFactor !== undefined ? { cdaFactor } : {})
 			}
 		};
 		await patchDraft({ athlete });
-		await saveProfile({ inputs: athlete.inputs, ftpMode, twentyMinW: athlete.twentyMinW });
+		await saveProfile({
+			inputs: athlete.inputs,
+			ftpMode,
+			twentyMinW: athlete.twentyMinW,
+			updatedAt: Date.now()
+		});
 		await goto(resolve('/plan/new/prediction'));
 	}
 
@@ -238,6 +271,16 @@
 						]}
 					/>
 				</div>
+				{#if cdaFactor !== undefined && Math.abs(cdaFactor - 1) >= 0.005}
+					<p
+						class="border-t border-line-soft py-2 pr-4 pl-9 text-xs text-muted"
+						data-testid="cda-note"
+					>
+						Aero drag calibrated from your race reviews: {cdaFactor > 1 ? '+' : '−'}{Math.round(
+							Math.abs(cdaFactor - 1) * 100
+						)}% vs. a typical {position === 'tt' ? 'TT' : 'road'} position.
+					</p>
+				{/if}
 
 				<FieldRow
 					id="thr"

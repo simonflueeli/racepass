@@ -29,7 +29,10 @@ export interface AthleteDraft {
 }
 
 /** What is saved to the profile for the next race (no goal). */
-export type AthleteProfile = Omit<AthleteDraft, 'goal'>;
+export type AthleteProfile = Omit<AthleteDraft, 'goal'> & {
+	/** ms; compared with the account copy (`GET /api/me/profile`) to prefill the newer one. */
+	updatedAt?: number;
+};
 
 export interface Draft {
 	v: 1;

@@ -17,11 +17,6 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
   policy) and remove the "Draft" note (`src/lib/components/LegalPage.svelte`). Confirm D1/R2 EU
   jurisdiction.
 
-## Polish
-
-- Aid-station editing UI on saved races (PATCH API exists).
-- Loop count override in step 1 (auto-detection only).
-
 ## Later (post-MVP, from the architecture doc)
 
 - M6 race-week weather (MET Norway, cron, email).

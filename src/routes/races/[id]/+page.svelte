@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import AidStationEditor from '#lib/components/app/AidStationEditor.svelte';
+	import type { AidStation } from '#lib/engine-client.ts';
 	import AppShell from '#lib/components/app/AppShell.svelte';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
 	import CheerControl from '#lib/components/plan/CheerControl.svelte';
@@ -46,6 +48,19 @@
 		} finally {
 			busy = false;
 		}
+	}
+
+	async function saveAid(field: 'aidStations' | 'runAidStations', list: AidStation[]) {
+		const res = await fetch(`/api/races/${data.race.id}`, {
+			method: 'PATCH',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ [field]: list })
+		});
+		if (!res.ok) {
+			const body = (await res.json().catch(() => ({}))) as { message?: string };
+			throw new Error(body.message || 'Could not save the aid stations.');
+		}
+		await invalidateAll();
 	}
 
 	async function remove() {
@@ -166,6 +181,26 @@
 			Save changes
 		</button>
 	</form>
+
+	{#if data.course}
+		<section class="mx-4 mt-4 flex flex-col gap-3" aria-label="Aid stations">
+			<h2 class="px-1 text-sm font-bold">Aid stations</h2>
+			<AidStationEditor
+				sport="Bike"
+				stations={data.aidStations}
+				distanceM={data.course.distanceM}
+				onSave={(list: AidStation[]) => saveAid('aidStations', list)}
+			/>
+			{#if data.runAidStations && data.runDistanceM}
+				<AidStationEditor
+					sport="Run"
+					stations={data.runAidStations}
+					distanceM={data.runDistanceM}
+					onSave={(list: AidStation[]) => saveAid('runAidStations', list)}
+				/>
+			{/if}
+		</section>
+	{/if}
 
 	<div class="mx-4 mt-4 mb-8">
 		{#if confirmDelete}

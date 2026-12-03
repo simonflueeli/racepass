@@ -41,7 +41,8 @@ npm run dev                              # local D1 + R2 via the Cloudflare adap
   `npx wrangler d1 migrations apply racepass --remote`.
 - Schema changes: edit `src/lib/server/db/schema.ts`, run `npm run db:generate`, commit `drizzle/`.
 - `npm run test:e2e` builds, applies migrations to a throwaway state in `.wrangler/e2e-state` and
-  runs the Worker with `wrangler dev` on port 4173.
+  runs the Worker with `wrangler dev` on port 4173. Set `PW_PORT` (e.g. `PW_PORT=4273 npm run test:e2e`)
+  to use another port, so parallel worktrees do not clash.
 
 Other scripts: `npm run format`, `npm run db:generate` (Drizzle migrations),
 `npx wrangler types` (regenerate `worker-configuration.d.ts` after editing `wrangler.jsonc`).

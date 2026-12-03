@@ -11,7 +11,7 @@
 	import type { AidStation, Course, DistanceType } from '#lib/engine-client.ts';
 	import { clearDraft, loadDraft, patchDraft } from '#lib/draft/store.ts';
 	import type { GpxFile } from '#lib/draft/types.ts';
-	import { courseFromText, MAX_GPX_BYTES, raceDistances } from '#lib/plan-flow.ts';
+	import { courseFromText, MAX_GPX_BYTES, MAX_LOOPS, raceDistances } from '#lib/plan-flow.ts';
 	import { formatKm, formatMeters, parseNumber } from '#lib/format.ts';
 
 	const TYPES: { value: DistanceType; label: string }[] = [
@@ -39,6 +39,10 @@
 	let bikeError = $state('');
 	let runError = $state('');
 	let hasSaved = $state(false);
+	/** Manual loop count; null = auto-detected. */
+	let bikeLoops = $state<number | null>(null);
+	let autoLoops = $state(0);
+	let loopsOpen = $state(false);
 
 	const customDistances = $derived({
 		swimM: parseNumber(customSwim),
@@ -71,9 +75,9 @@
 		};
 	}
 
-	function fromText(text: string): { course?: Course; error?: string } {
+	function fromText(text: string, loops?: number | null): { course?: Course; error?: string } {
 		try {
-			return { course: courseFromText(text) };
+			return { course: courseFromText(text, { loops }) };
 		} catch (e) {
 			return { error: e instanceof Error ? e.message : 'Could not read this file.' };
 		}
@@ -92,7 +96,24 @@
 		if (!r.course) return (bikeError = `Couldn't use ${file.name}. ${r.error}`);
 		bikeFile = gpx;
 		bikeCourse = r.course;
+		bikeLoops = null;
+		autoLoops = r.course.loops;
+		loopsOpen = false;
 		aid = r.course.aidStations;
+	}
+
+	/** Re-analyse the bike course with a manual loop count (null = auto). Your own aid stations stay. */
+	function setLoops(n: number | null) {
+		if (!bikeFile) return;
+		const r = fromText(bikeFile.text, n);
+		if (!r.course) return (bikeError = r.error ?? '');
+		bikeError = '';
+		bikeLoops = n;
+		bikeCourse = r.course;
+		aid = [...r.course.aidStations, ...aid.filter((a) => a.source === 'user')].sort(
+			(a, b) => a.atM - b.atM
+		);
+		loopsOpen = false;
 	}
 
 	async function onRun(file: File) {
@@ -126,10 +147,15 @@
 			date = d.race.date;
 			startTime = d.race.startTime || '08:00';
 			if (d.bikeGpx) {
-				const r = fromText(d.bikeGpx.text);
+				const loops = d.bikeLoops ?? null;
+				const r = fromText(d.bikeGpx.text, loops);
 				if (r.course) {
 					bikeFile = d.bikeGpx;
 					bikeCourse = r.course;
+					bikeLoops = loops;
+					autoLoops = loops
+						? (fromText(d.bikeGpx.text).course?.loops ?? r.course.loops)
+						: r.course.loops;
 					aid = d.aidStations ?? r.course.aidStations;
 				}
 			}
@@ -151,6 +177,7 @@
 			race: raceDetails(),
 			bikeGpx: bikeFile,
 			runGpx: runFile,
+			bikeLoops,
 			aidStations: bikeCourse ? $state.snapshot(aid) : null
 		};
 		const t = setTimeout(() => {
@@ -166,6 +193,7 @@
 			race: raceDetails(),
 			bikeGpx: bikeFile,
 			runGpx: runFile,
+			bikeLoops,
 			aidStations: $state.snapshot(aid)
 		});
 		await goto(resolve('/plan/new/athlete'));
@@ -180,6 +208,9 @@
 		startTime = '08:00';
 		bikeFile = runFile = null;
 		bikeCourse = runCourse = null;
+		bikeLoops = null;
+		autoLoops = 0;
+		loopsOpen = false;
 		aid = [];
 		bikeError = runError = '';
 		hasSaved = false;
@@ -310,6 +341,44 @@
 	<div class="flex flex-col gap-2 px-6 pt-[18px]">
 		{#if bikeCourse && bikeFile}
 			<CourseCard course={bikeCourse} aidStations={aid} onAddAid={addAid} />
+			<div class="px-1 text-xs text-muted" data-testid="loops-control">
+				{#if loopsOpen}
+					<div role="group" aria-label="Loops" class="flex flex-wrap items-center gap-1.5">
+						<button
+							type="button"
+							aria-pressed={bikeLoops === null}
+							onclick={() => setLoops(null)}
+							class="min-h-11 rounded-full px-3 text-xs font-semibold {bikeLoops === null
+								? 'bg-ink text-white'
+								: 'border border-[#DCDCD5] bg-white text-ink'}"
+						>
+							Auto ({autoLoops})
+						</button>
+						{#each Array.from({ length: MAX_LOOPS }, (_, i) => i + 1) as n (n)}
+							<button
+								type="button"
+								aria-pressed={bikeLoops === n}
+								aria-label="{n} {n === 1 ? 'loop' : 'loops'}"
+								onclick={() => setLoops(n)}
+								class="min-h-11 min-w-11 rounded-full px-3 text-xs font-semibold {bikeLoops === n
+									? 'bg-ink text-white'
+									: 'border border-[#DCDCD5] bg-white text-ink'}"
+							>
+								{n}
+							</button>
+						{/each}
+					</div>
+				{:else}
+					Loops: {bikeLoops === null ? `auto (${autoLoops})` : bikeLoops} ·
+					<button
+						type="button"
+						onclick={() => (loopsOpen = true)}
+						class="min-h-11 px-1 text-xs font-semibold text-ink underline"
+					>
+						change
+					</button>
+				{/if}
+			</div>
 			{#each bikeCourse.warnings as w (w)}
 				<p
 					role="status"

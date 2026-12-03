@@ -18,6 +18,7 @@ export async function saveDraft(draft: Draft): Promise<SaveResult> {
 				race: draft.race,
 				bikeGpx: draft.bikeGpx,
 				runGpx: draft.runGpx,
+				bikeLoops: draft.bikeLoops ?? null,
 				aidStations: draft.aidStations,
 				athlete: { goal: draft.athlete.goal, inputs: draft.athlete.inputs }
 			})

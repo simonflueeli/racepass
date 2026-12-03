@@ -14,6 +14,7 @@ import {
 } from '#lib/engine-client.ts';
 import { timezoneFor } from '#lib/timezone.ts';
 import { MAX_GPX_BYTES, courseFromText, raceDistances } from '#lib/plan-flow.ts';
+import { validateAidStations } from '#lib/aid-stations.ts';
 import type { CreateRaceInput, PatchRaceInput } from '#lib/race-schema.ts';
 
 export interface PlanInputs {
@@ -28,9 +29,9 @@ export const gpxKey = (userId: string, courseId: string) =>
 export const profileKey = (userId: string, courseId: string) =>
 	`users/${userId}/courses/${courseId}.json`;
 
-function parseCourseOrThrow(text: string, what: string): Course {
+function parseCourseOrThrow(text: string, what: string, loops?: number | null): Course {
 	try {
-		return courseFromText(text);
+		return courseFromText(text, { loops });
 	} catch (e) {
 		error(400, `${what}: ${e instanceof Error ? e.message : 'could not read this GPX file'}`);
 	}
@@ -58,7 +59,7 @@ export async function createRace(
 			error(413, 'GPX file is larger than 10 MB');
 	}
 	// Never trust a client-computed profile: analyse the raw GPX here.
-	const bike = parseCourseOrThrow(input.bikeGpx.text, 'Bike course');
+	const bike = parseCourseOrThrow(input.bikeGpx.text, 'Bike course', input.bikeLoops);
 	const run = input.runGpx ? parseCourseOrThrow(input.runGpx.text, 'Run course') : null;
 	if (input.aidStations) bike.aidStations = input.aidStations;
 
@@ -194,7 +195,21 @@ export async function aidStationsFor(db: Db, courseId: string): Promise<AidStati
 	return rows.map((r) => ({ atM: r.km * 1000, label: r.label, source: r.source }));
 }
 
-/** Applies edits. Aid-station or start-time changes recompute the prediction as a new plan version. */
+/** Run-course aid stations live in the stored course profile (R2), not in the aid_station table. */
+export async function runAidStationsFor(
+	files: R2Bucket,
+	userId: string,
+	r: typeof t.race.$inferSelect
+): Promise<AidStation[]> {
+	if (!r.runCourseId) return [];
+	return (await readCourse(files, profileKey(userId, r.runCourseId)))?.aidStations ?? [];
+}
+
+/**
+ * Applies edits. Aid-station or start-time changes recompute the prediction as a new plan version.
+ * That version holds only the free prediction, so a cached full plan is never served for stale
+ * aid stations: `getFullPlan` rebuilds the full plan from the stored courses on the next read.
+ */
 export async function patchRace(
 	db: D1Db,
 	files: R2Bucket,
@@ -210,6 +225,7 @@ export async function patchRace(
 
 	const recompute =
 		patch.aidStations !== undefined ||
+		patch.runAidStations !== undefined ||
 		(patch.startTime !== undefined && patch.startTime !== r.startTime);
 
 	const ops: unknown[] = [
@@ -219,12 +235,7 @@ export async function patchRace(
 			.where(and(eq(t.race.id, r.id), eq(t.race.userId, userId)))
 	];
 
-	if (patch.aidStations !== undefined) {
-		ops.push(db.delete(t.aidStation).where(eq(t.aidStation.courseId, r.bikeCourseId)));
-		if (patch.aidStations.length) {
-			ops.push(db.insert(t.aidStation).values(toStationRows(r.bikeCourseId, patch.aidStations)));
-		}
-	}
+	let restoreRun: (() => Promise<void>) | null = null;
 
 	if (recompute) {
 		const prev = await latestPlan(db, r.id);
@@ -233,8 +244,37 @@ export async function patchRace(
 		inputs.setup.startTime = patch.startTime ?? r.startTime;
 		const bike = await readCourse(files, profileKey(userId, r.bikeCourseId));
 		if (!bike) error(500, 'Stored course is missing');
-		bike.aidStations = patch.aidStations ?? (await aidStationsFor(db, r.bikeCourseId));
 		const run = r.runCourseId ? await readCourse(files, profileKey(userId, r.runCourseId)) : null;
+
+		if (patch.aidStations !== undefined) {
+			const problem = validateAidStations(patch.aidStations, bike.distanceM);
+			if (problem) error(400, `Bike aid stations: ${problem}`);
+			bike.aidStations = patch.aidStations;
+			ops.push(db.delete(t.aidStation).where(eq(t.aidStation.courseId, r.bikeCourseId)));
+			if (patch.aidStations.length) {
+				ops.push(db.insert(t.aidStation).values(toStationRows(r.bikeCourseId, patch.aidStations)));
+			}
+		} else {
+			bike.aidStations = await aidStationsFor(db, r.bikeCourseId);
+		}
+
+		if (patch.runAidStations !== undefined) {
+			if (!run || !r.runCourseId) error(400, 'This race has no run course');
+			const problem = validateAidStations(patch.runAidStations, run.distanceM);
+			if (problem) error(400, `Run aid stations: ${problem}`);
+			const key = profileKey(userId, r.runCourseId);
+			const before = JSON.stringify(run);
+			run.aidStations = patch.runAidStations;
+			// R2 first (the DB batch is atomic, R2 is not): undone below if the batch fails.
+			await files.put(key, JSON.stringify(run), {
+				httpMetadata: { contentType: 'application/json' }
+			});
+			restoreRun = () =>
+				files
+					.put(key, before, { httpMetadata: { contentType: 'application/json' } })
+					.then(() => {});
+		}
+
 		const prediction: Prediction = predict(bike, inputs.setup, inputs.athlete, run ?? undefined);
 		ops.push(
 			db.insert(t.plan).values({
@@ -248,7 +288,12 @@ export async function patchRace(
 			})
 		);
 	}
-	await db.batch(ops as unknown as Parameters<typeof db.batch>[0]);
+	try {
+		await db.batch(ops as unknown as Parameters<typeof db.batch>[0]);
+	} catch (e) {
+		await restoreRun?.().catch(() => {});
+		throw e;
+	}
 }
 
 async function deleteKeys(files: R2Bucket, keys: string[]) {

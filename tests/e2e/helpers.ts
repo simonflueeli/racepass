@@ -82,7 +82,7 @@ export function trackCsp(page: Page) {
  */
 export async function saveFixtureRace(
 	page: Page,
-	opts: { name: string; emailPrefix: string; noPower?: boolean }
+	opts: { name: string; emailPrefix: string; noPower?: boolean; loops?: number }
 ) {
 	await gotoApp(page, '/plan/new', { ready: true });
 	await page.getByLabel('Race', { exact: true }).fill(opts.name);
@@ -91,6 +91,12 @@ export async function saveFixtureRace(
 		.getByLabel('Bike course GPX file')
 		.setInputFiles('tests/fixtures/bike-70.3-2loops.gpx');
 	await expect(page.getByText('BIKE · 2 LOOPS')).toBeVisible();
+	if (opts.loops) {
+		const control = page.getByTestId('loops-control');
+		await control.getByRole('button', { name: 'change' }).click();
+		await control.getByRole('button', { name: `${opts.loops} loops` }).click();
+		await expect(page.getByText(`BIKE · ${opts.loops} LOOPS`)).toBeVisible();
+	}
 	await page.getByRole('button', { name: 'Continue' }).click();
 	await expect(page).toHaveURL(/\/plan\/new\/athlete$/);
 	await hydrated(page, { ready: true });

@@ -5,6 +5,8 @@ import { defineConfig } from '@playwright/test';
 // /api/dev/outbox; the mail/Google credentials are blanked so a developer's .dev.vars cannot
 // make tests send real email. The Stripe key is blanked too, so checkout uses the dev test
 // checkout (/dev/checkout) and never reaches Stripe.
+// Set PW_PORT to run e2e on another port (parallel worktrees); default 4173.
+const PORT = Number(process.env.PW_PORT ?? 4173);
 const STATE = '.wrangler/e2e-state';
 const vars = [
 	'ENABLE_DEV_OUTBOX:1',
@@ -24,11 +26,12 @@ export default defineConfig({
 			`node -e "require('fs').rmSync('${STATE}',{recursive:true,force:true})"`,
 			`npx wrangler d1 migrations apply racepass --local --persist-to ${STATE}`,
 			'npm run build',
-			`npm run preview -- --persist-to ${STATE} ${vars}`
+			`npx wrangler dev .svelte-kit/cloudflare/_worker.js --port ${PORT} --persist-to ${STATE} ${vars}`
 		].join(' && '),
-		port: 4173,
+		port: PORT,
 		timeout: 180_000
 	},
+	use: { baseURL: `http://localhost:${PORT}` },
 	testDir: 'tests/e2e',
 	testMatch: '**/*.e2e.{ts,js}'
 });

@@ -12,12 +12,14 @@ import {
 import type { Draft, GpxFile, RaceDetails } from '#lib/draft/types.ts';
 
 export const MAX_GPX_BYTES = 10 * 1024 * 1024;
+/** Highest manual bike loop count. */
+export const MAX_LOOPS = 6;
 
 /** Parse and analyse GPX text. Throws an Error with a user-readable message. */
-export function courseFromText(text: string): Course {
+export function courseFromText(text: string, opts?: { loops?: number | null }): Course {
 	const gpx = parseGpx(text);
 	if (gpx.points.length < 2) throw new Error('No track found in this file. Is it a route GPX?');
-	return analyzeCourse(gpx);
+	return analyzeCourse(gpx, opts?.loops ? { loops: opts.loops } : undefined);
 }
 
 export function raceDistances(
@@ -52,7 +54,7 @@ export function predictFromDraft(draft: Draft | null): PredictionResult | null {
 	if (!draft?.bikeGpx || !draft.athlete) return null;
 	const setup = buildSetup(draft);
 	if (!setup) return null;
-	const course = courseFromText(draft.bikeGpx.text);
+	const course = courseFromText(draft.bikeGpx.text, { loops: draft.bikeLoops });
 	if (draft.aidStations) course.aidStations = draft.aidStations;
 	const runCourse = draft.runGpx ? courseFromText(draft.runGpx.text) : undefined;
 	return { prediction: predict(course, setup, draft.athlete.inputs, runCourse), course };

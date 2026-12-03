@@ -74,4 +74,27 @@ describe('patchRaceSchema', () => {
 		expect(patchRaceSchema.safeParse({ name: 'New' }).success).toBe(true);
 		expect(patchRaceSchema.safeParse({ startTime: '07:30', date: '' }).success).toBe(true);
 	});
+
+	it('accepts run aid stations and enforces the station limits', () => {
+		const st = { atM: 1000, label: 'Aid', source: 'user' };
+		expect(patchRaceSchema.safeParse({ runAidStations: [st] }).success).toBe(true);
+		expect(patchRaceSchema.safeParse({ runAidStations: [{ ...st, label: '' }] }).success).toBe(
+			false
+		);
+		expect(
+			patchRaceSchema.safeParse({ aidStations: Array.from({ length: 101 }, () => st) }).success
+		).toBe(false);
+	});
+});
+
+describe('bikeLoops', () => {
+	it('defaults to null (auto) and accepts 1-6 only', () => {
+		expect(createRaceSchema.parse(valid()).bikeLoops).toBeNull();
+		for (const n of [1, 6]) {
+			expect(createRaceSchema.parse({ ...valid(), bikeLoops: n }).bikeLoops).toBe(n);
+		}
+		for (const n of [0, 7, 2.5]) {
+			expect(createRaceSchema.safeParse({ ...valid(), bikeLoops: n }).success).toBe(false);
+		}
+	});
 });

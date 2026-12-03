@@ -22,11 +22,17 @@ export function isGoogleEnabled(env: Env = getEnv()): boolean {
 	return Boolean(env?.GOOGLE_CLIENT_ID && env?.GOOGLE_CLIENT_SECRET);
 }
 
-export function createAuth(origin: string) {
-	const env = getEnv();
+/** BETTER_AUTH_SECRET, or a fixed dev-only fallback in `vite dev`. Throws when missing in production. */
+export function authSecret(env: Pick<Env, 'BETTER_AUTH_SECRET'> | undefined = getEnv()): string {
 	const secret =
 		env?.BETTER_AUTH_SECRET || (dev ? 'pacecard-dev-only-secret-change-me-0123456789' : '');
 	if (!secret) throw new Error('BETTER_AUTH_SECRET is not set');
+	return secret;
+}
+
+export function createAuth(origin: string) {
+	const env = getEnv();
+	const secret = authSecret(env);
 	const baseURL = env?.BETTER_AUTH_URL || origin;
 	const secure = baseURL.startsWith('https://');
 

@@ -8,6 +8,8 @@ const P = F.products;
 export interface FuelInput {
 	cat: DistanceCategory;
 	athlete: AthleteInputs;
+	/** °C. Hottest leg temperature (bike or run); raises the fluid rate in heat. */
+	tempC: number;
 	/** Flat intensity actually used and the category default (fraction of FTP). */
 	factor: number;
 	baseFactor: number;
@@ -34,8 +36,14 @@ export interface FuelPlan {
 const round5 = (v: number) => Math.round(v / 5) * 5;
 const km = (m: number) => Math.round(m / 1000);
 
-export function fluidRateMlPerH(sweatLPerH: number): number {
-	const ml = Math.min(sweatLPerH * 1000 * F.fluidReplaceFraction, F.maxFluidMlPerH);
+/**
+ * Fluid per hour: 80% of the sweat loss, which grows in heat above `sweatHeatThresholdC`; never
+ * more than the entered sweat rate (F8) nor the 800 ml/h cap.
+ */
+export function fluidRateMlPerH(sweatLPerH: number, tempC: number = F.sweatHeatThresholdC): number {
+	const heat = 1 + Math.max(0, tempC - F.sweatHeatThresholdC) * F.sweatHeatPerDegC;
+	const sweatMl = sweatLPerH * 1000;
+	const ml = Math.min(sweatMl * heat * F.fluidReplaceFraction, sweatMl, F.maxFluidMlPerH);
 	return Math.max(0, Math.round(ml / F.fluidRoundMl) * F.fluidRoundMl);
 }
 
@@ -49,7 +57,7 @@ export function buildFuel(i: FuelInput): FuelPlan {
 	const hasPower = i.athlete.ftpW !== null && i.athlete.ftpW > 0;
 	const ifAdj = hasPower ? ((i.factor - i.baseFactor) / 0.1) * F.carbsPerIfStepG : 0;
 	const carbsGPerH = Math.max(0, round5(F.bikeCarbsGPerH[i.cat] + ifAdj));
-	const fluidMlPerH = fluidRateMlPerH(i.athlete.sweatLPerH);
+	const fluidMlPerH = fluidRateMlPerH(i.athlete.sweatLPerH, i.tempC);
 	const sodiumMgPerH = i.athlete.salty ? F.sodiumSaltyMgPerH : F.sodiumMgPerH;
 	const fluidFor = (s: number) =>
 		Math.round((fluidMlPerH * Math.max(0, s)) / 3600 / F.fluidRoundMl) * F.fluidRoundMl;

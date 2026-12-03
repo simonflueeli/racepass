@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import AppShell from '#lib/components/app/AppShell.svelte';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
@@ -43,6 +44,28 @@
 				class="h-12 w-full rounded-2xl border border-ink bg-card text-sm font-bold"
 			>
 				Sign out
+			</button>
+		</form>
+
+		<h2 class="mt-8 text-sm font-bold">Weather emails</h2>
+		<p class="mt-1 text-sm text-muted">
+			In race week we email you when the forecast arrives and when it changes your plan (at most one
+			a day per race).
+		</p>
+		<form method="POST" action="?/weatherEmails" use:enhance class="mt-3">
+			<input type="hidden" name="on" value={data.weatherEmails ? '0' : '1'} />
+			<button
+				type="submit"
+				aria-pressed={data.weatherEmails}
+				class="flex h-12 w-full items-center justify-between rounded-2xl border border-line bg-card px-4 text-sm font-bold"
+			>
+				<span>Race-week weather emails</span>
+				<span
+					data-testid="weather-emails-state"
+					class={data.weatherEmails ? 'text-ink' : 'text-muted'}
+				>
+					{data.weatherEmails ? 'On · turn off' : 'Off · turn on'}
+				</span>
 			</button>
 		</form>
 

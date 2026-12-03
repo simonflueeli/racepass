@@ -4,6 +4,12 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
 
 ## Before launch (must)
 
+- Weather (M6): apply migration `0001_m6_weather.sql` to production D1; set `BETTER_AUTH_URL`
+  (MET User-Agent host and email links) or `WEATHER_USER_AGENT`; check Workers Logs for
+  `weather_cron` after the first 6-hourly run. Mention MET Norway (CC BY 4.0) and weather emails
+  in the privacy policy. Review the heat model (engine 1.1.0: +3% sweat/°C above 20 °C, run
+  +0.4%/°C) and the email thresholds (3 min / 100 ml/h) in `src/lib/server/weather/rules.ts`.
+
 - Cloudflare rate-limiting rule on `/login` and `/api/auth/*` (magic-link email bombing) and on
   `/api/races` POST. Needs the owner's Cloudflare account.
 - Owner accounts/config: Cloudflare (D1 id, R2 bucket, API token secret in GitHub), Stripe
@@ -19,7 +25,6 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
 
 ## Later (post-MVP, from the architecture doc)
 
-- M6 race-week weather (MET Norway, cron, email).
 - M7 post-race review (.FIT) and calibration.
 - Printed vinyl stickers (partner, price).
 - Garmin/Strava sync; native app wrappers; German translation; CHF prices.

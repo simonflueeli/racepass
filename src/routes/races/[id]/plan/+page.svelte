@@ -10,6 +10,7 @@
 	import PlanTabs from '#lib/components/plan/PlanTabs.svelte';
 	import RunCard from '#lib/components/plan/RunCard.svelte';
 	import TransitionCard from '#lib/components/plan/TransitionCard.svelte';
+	import WeatherCard from '#lib/components/plan/WeatherCard.svelte';
 	import { formatDate } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
@@ -38,7 +39,9 @@
 				prediction={data.plan}
 				raceLine={[data.race.name, formatDate(data.race.date, false)].filter(Boolean).join(' · ')}
 			/>
-			<!-- WEATHER SLOT (v1.1, F12): race-week banner goes here, between the legs and the bike card. -->
+			{#if data.weather}
+				<WeatherCard view={data.weather} class="mx-4 mt-4" />
+			{/if}
 
 			<section class="flex flex-col gap-2.5 px-4 pt-4" aria-label="Plan by leg">
 				<BikeCard {data} />
@@ -75,6 +78,11 @@
 	<!-- Desktop layout -->
 	<div class="hidden min-h-dvh bg-ground text-ink lg:block">
 		<PlanTabs raceId={data.race.id} active="plan" />
+		{#if data.weather}
+			<div class="mx-auto max-w-[1376px] px-8 pt-6">
+				<WeatherCard view={data.weather} />
+			</div>
+		{/if}
 		<DesktopPlan {data} cheer={data.cheer} />
 	</div>
 {/if}

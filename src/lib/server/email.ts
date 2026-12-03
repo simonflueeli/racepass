@@ -3,8 +3,21 @@ import { isDevToolsEnabled } from './devtools';
 
 export interface OutboxItem {
 	to: string;
+	/** The magic link, or the main link of other emails (e.g. the race page). */
 	url: string;
 	at: number;
+	kind: 'magic-link' | 'weather';
+	subject: string;
+	text: string;
+}
+
+export interface EmailMessage {
+	to: string;
+	subject: string;
+	text: string;
+	html: string;
+	/** Extra headers, e.g. List-Unsubscribe. */
+	headers?: Record<string, string>;
 }
 
 const MAX_OUTBOX = 50;
@@ -40,14 +53,17 @@ export function magicLinkContent(url: string): { subject: string; text: string; 
 	};
 }
 
-export async function sendMagicLink(
-	to: string,
-	url: string,
+/**
+ * Sends one email through Resend when RESEND_API_KEY is set. Without it the message goes to the
+ * console and the dev outbox (`outbox` says how to file it), so local development and e2e work.
+ */
+export async function sendEmail(
+	msg: EmailMessage,
 	env: Pick<Env, 'RESEND_API_KEY' | 'EMAIL_FROM'> | undefined,
+	outbox: Pick<OutboxItem, 'kind' | 'url'>,
 	fetchFn: typeof fetch = fetch
 ): Promise<void> {
 	if (env?.RESEND_API_KEY) {
-		const { subject, text, html } = magicLinkContent(url);
 		const res = await fetchFn('https://api.resend.com/emails', {
 			method: 'POST',
 			headers: {
@@ -56,17 +72,36 @@ export async function sendMagicLink(
 			},
 			body: JSON.stringify({
 				from: env.EMAIL_FROM || 'Pacecard <login@pacecard.app>',
-				to: [to],
-				subject,
-				text,
-				html
+				to: [msg.to],
+				subject: msg.subject,
+				text: msg.text,
+				html: msg.html,
+				...(msg.headers ? { headers: msg.headers } : {})
 			})
 		});
 		if (!res.ok) throw new Error(`Email provider rejected the message (${res.status})`);
 		return;
 	}
 	// No credentials: keep local development and tests working.
-	console.log(`[email] RESEND_API_KEY not set. Magic link for ${to}: ${url}`);
-	outbox.push({ to, url, at: Date.now() });
+	console.log(`[email] RESEND_API_KEY not set. ${outbox.kind} email for ${msg.to}: ${outbox.url}`);
+	pushOutbox({ to: msg.to, at: Date.now(), subject: msg.subject, text: msg.text, ...outbox });
+}
+
+function pushOutbox(item: OutboxItem) {
+	outbox.push(item);
 	if (outbox.length > MAX_OUTBOX) outbox.shift();
+}
+
+export async function sendMagicLink(
+	to: string,
+	url: string,
+	env: Pick<Env, 'RESEND_API_KEY' | 'EMAIL_FROM'> | undefined,
+	fetchFn: typeof fetch = fetch
+): Promise<void> {
+	if (!env?.RESEND_API_KEY) {
+		console.log(`[email] RESEND_API_KEY not set. Magic link for ${to}: ${url}`);
+		pushOutbox({ to, url, at: Date.now(), kind: 'magic-link', subject: '', text: '' });
+		return;
+	}
+	await sendEmail({ to, ...magicLinkContent(url) }, env, { kind: 'magic-link', url }, fetchFn);
 }

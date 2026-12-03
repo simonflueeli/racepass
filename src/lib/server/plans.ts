@@ -141,6 +141,7 @@ export async function getFullPlan(
 				version: planVersion,
 				engineVersion: plan.engineVersion || ENGINE_VERSION,
 				inputsJson: latest.inputsJson,
+				weatherJson: latest.weatherJson,
 				outputJson: JSON.stringify(plan),
 				createdAt: Date.now()
 			})

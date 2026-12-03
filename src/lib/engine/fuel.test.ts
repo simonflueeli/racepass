@@ -134,6 +134,15 @@ describe('fuel: details', () => {
 		expect(fluidRateMlPerH(0)).toBe(0);
 	});
 
+	it('fluid rate in heat: +3% sweat per °C above 20 °C, never above the sweat rate (1.1.0)', () => {
+		expect(fluidRateMlPerH(0.5, 20)).toBe(400);
+		// 0.5 × 1.15 × 0.8 = 460 → 450
+		expect(fluidRateMlPerH(0.5, 25)).toBe(450);
+		// 0.5 × 1.45 × 0.8 = 580, but never more than the entered 500 ml/h
+		expect(fluidRateMlPerH(0.5, 35)).toBe(500);
+		expect(fluidRateMlPerH(0.9, 10)).toBe(700);
+	});
+
 	it('sprint: no pre-start gel, short breakfast window', () => {
 		const p = buildPlan(simpleCourse(20), setupFor('sprint'), mockupAthlete);
 		const pre = p.fuel.items.filter((i) => i.leg === 'pre');

@@ -20,6 +20,8 @@ export const user = sqliteTable('user', {
 	image: text('image'),
 	/** Admin flag (docs: "Roles: user, admin flag"). Never settable from the client. */
 	isAdmin: integer('is_admin', { mode: 'boolean' }).notNull().default(false),
+	/** Race-week weather emails (M6). On by default; unsubscribe link and /account turn it off. */
+	weatherEmails: integer('weather_emails', { mode: 'boolean' }).notNull().default(true),
 	createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(now()),
 	updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(now())
 });
@@ -235,6 +237,10 @@ export const calibration = sqliteTable('calibration', {
 	updatedAt: integer('updated_at').notNull()
 });
 
+/**
+ * One row per weather run and race (M6, audit + what the race page shows). `forecastJson` holds
+ * the forecast points around the race window, `conditionsJson` the derived `RaceWeather`.
+ */
 export const weatherCheck = sqliteTable(
 	'weather_check',
 	{
@@ -244,7 +250,51 @@ export const weatherCheck = sqliteTable(
 			.references(() => race.id, { onDelete: 'cascade' }),
 		fetchedAt: integer('fetched_at').notNull(),
 		forecastJson: text('forecast_json').notNull(),
-		changedTargets: integer('changed_targets', { mode: 'boolean' }).notNull().default(false)
+		/** True when this run stored a new plan version. */
+		changedTargets: integer('changed_targets', { mode: 'boolean' }).notNull().default(false),
+		conditionsJson: text('conditions_json'),
+		/** Plan version in force after this run. */
+		planVersion: integer('plan_version'),
+		/** JSON `PlanDelta` against the plan without forecast (defaults), for the "what changed" line. */
+		deltaJson: text('delta_json')
 	},
 	(t) => [index('weather_check_race_id_idx').on(t.raceId)]
+);
+
+/**
+ * MET Norway forecast cache, one row per location (lat/lon rounded to 4 decimals). Holds the
+ * normalised time series plus the `Expires` / `Last-Modified` headers for conditional requests.
+ */
+export const weatherForecast = sqliteTable('weather_forecast', {
+	locationKey: text('location_key').primaryKey(),
+	lat: real('lat').notNull(),
+	lon: real('lon').notNull(),
+	fetchedAt: integer('fetched_at').notNull(),
+	/** ms; do not ask MET again before this (their `Expires` header). */
+	expiresAt: integer('expires_at').notNull(),
+	/** Raw `Last-Modified` header, sent back as `If-Modified-Since`. */
+	lastModified: text('last_modified'),
+	/** JSON `Forecast` (normalised series). */
+	forecastJson: text('forecast_json').notNull()
+});
+
+/**
+ * Weather emails sent (M6). The unique (race, day) index is the rate limit: at most one weather
+ * email per race per UTC day, claimed atomically before sending.
+ */
+export const weatherEmail = sqliteTable(
+	'weather_email',
+	{
+		id: id(),
+		raceId: text('race_id')
+			.notNull()
+			.references(() => race.id, { onDelete: 'cascade' }),
+		kind: text('kind', { enum: ['forecast', 'change'] }).notNull(),
+		/** UTC date "YYYY-MM-DD". */
+		day: text('day').notNull(),
+		/** Plan version the email described: the baseline for the next "plan changed" check. */
+		planVersion: integer('plan_version').notNull(),
+		sentAt: integer('sent_at').notNull()
+	},
+	(t) => [uniqueIndex('weather_email_race_day_idx').on(t.raceId, t.day)]
 );

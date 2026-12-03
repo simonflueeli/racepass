@@ -21,6 +21,12 @@ declare global {
 		 * STRIPE_SECRET_KEY is not set. Local dev and e2e only; never set in production.
 		 */
 		ENABLE_DEV_OUTBOX?: string;
+		/**
+		 * User-Agent for MET Norway weather requests (their terms: identify the app with a contact,
+		 * e.g. "Pacecard/1.0 https://pacecard.app"). Default: "Pacecard/1.0 https://<BETTER_AUTH_URL host>".
+		 * Never a personal email address.
+		 */
+		WEATHER_USER_AGENT?: string;
 		/** Stripe secret key (sk_live_… / sk_test_…). Without it, payments are off (503). */
 		STRIPE_SECRET_KEY?: string;
 		/** Signing secret of the webhook endpoint (whsec_…). */

@@ -208,6 +208,13 @@ export const config = {
 		carbsPerIfStepG: 5,
 		/** fraction of sweat loss replaced by drinking (doc: never more than you sweat). */
 		fluidReplaceFraction: 0.8,
+		/** °C. The athlete's sweat rate is taken as measured at or below this temperature. */
+		sweatHeatThresholdC: 20,
+		/**
+		 * fraction per °C. Sweat loss grows ~3% per °C above the threshold (heat studies: roughly
+		 * +30% at 30 °C). Drinking still never exceeds the entered sweat rate or the cap below.
+		 */
+		sweatHeatPerDegC: 0.03,
 		/** ml/h. Upper limit of fluid intake (doc: min(sweat rate, 0.8 L/h)). */
 		maxFluidMlPerH: 800,
 		/** ml. Fluid rate is rounded to this. */

@@ -10,9 +10,9 @@ Collaborative copy: https://claude.ai/artifact/LkvUc52ba5mJhVa3SfkS2z
 
 ## Status
 
-Done: M0 scaffold, landing, M1 engine (1.0.2), M2 free flow, M3 accounts, M4 Stripe + full plan,
+Done: M0 scaffold, landing, M1 engine (1.1.0), M2 free flow, M3 accounts, M4 Stripe + full plan,
 M5 exports + cheer link + PWA offline, launch hardening (CSP, error ids, legal drafts, self-hosted
-fonts). Next: backlog polish, then M6 weather / M7 review. Owner tasks: see `docs/backlog.md`.
+fonts), M6 race-week weather. Next: backlog polish, then M7 review. Owner tasks: see `docs/backlog.md`.
 The engine contract is `src/lib/engine/types.ts` + the signatures in `src/lib/engine/index.ts`:
 change it only on purpose, since UI and server code depend on it.
 
@@ -52,6 +52,11 @@ change it only on purpose, since UI and server code depend on it.
   the Worker; never import it from client code, use `src/lib/zone-date.ts` for date math). Set on
   create and lazily backfilled by `getOwnedRace`/`loadPublicCheer`. Cheer .ics uses `TZID=<zone>`
   (no VTIMEZONE block; floating when unknown); "days to go" uses the race zone.
+- Weather (M6) enters the engine only via `RaceSetup.conditions` (stored in the plan inputs).
+  The Worker's `scheduled` handler is added by `scripts/wrap-worker.mjs` in `npm run build`
+  (never deploy a bare `vite build`); cron work lives in SvelteKit routes guarded by
+  `isCronRequest`. MET requests only through `src/lib/server/weather/met.ts` (User-Agent, 4-decimal
+  coords, cache); tests inject `fetch`, e2e uses `POST /api/dev/weather` with a fixture.
 - Fuel item `atS` is race clock; bike-leg views subtract the bike start time.
 - Full (paid) plans are computed and returned only server-side after an entitlement check.
   Entitlements are written only by `fulfillCheckoutSession` (`src/lib/server/payments.ts`) after

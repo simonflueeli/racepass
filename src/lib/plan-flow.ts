@@ -10,6 +10,7 @@ import {
 	type RaceSetup
 } from '#lib/engine-client.ts';
 import type { Draft, GpxFile, RaceDetails } from '#lib/draft/types.ts';
+import { m } from '#lib/i18n/index.ts';
 
 export const MAX_GPX_BYTES = 10 * 1024 * 1024;
 /** Highest manual bike loop count. */
@@ -18,7 +19,7 @@ export const MAX_LOOPS = 6;
 /** Parse and analyse GPX text. Throws an Error with a user-readable message. */
 export function courseFromText(text: string, opts?: { loops?: number | null }): Course {
 	const gpx = parseGpx(text);
-	if (gpx.points.length < 2) throw new Error('No track found in this file. Is it a route GPX?');
+	if (gpx.points.length < 2) throw new Error(m.flow_no_track());
 	return analyzeCourse(gpx, opts?.loops ? { loops: opts.loops } : undefined);
 }
 

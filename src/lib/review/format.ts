@@ -1,6 +1,7 @@
 /** Display helpers for the review page (UI edge; the engine works in SI units). */
 import type { CalibrationSuggestion, LegKey } from '#lib/engine-client.ts';
-import { formatDuration, formatPace } from '#lib/format.ts';
+import { formatDecimal, formatDuration, formatPace } from '#lib/format.ts';
+import { currentLocale, m } from '#lib/i18n/index.ts';
 
 /** Leg time: "34:12" under an hour, "2:30:05" from an hour. */
 export function formatLeg(s: number | null): string {
@@ -16,13 +17,13 @@ export function formatDelta(s: number | null): string {
 	return `${r > 0 ? '+' : '−'}${formatLeg(Math.abs(r))}`;
 }
 
-export const LEG_LABEL: Record<LegKey, string> = {
-	swim: 'Swim',
-	t1: 'T1',
-	bike: 'Bike',
-	t2: 'T2',
-	run: 'Run'
-};
+/** Leg names in the current locale ("Swim", "T1", ...). */
+export function legLabel(leg: LegKey): string {
+	if (leg === 'swim') return m.leg_swim();
+	if (leg === 'bike') return m.leg_bike();
+	if (leg === 'run') return m.leg_run();
+	return leg.toUpperCase();
+}
 
 export interface SuggestionText {
 	label: string;
@@ -33,7 +34,7 @@ export interface SuggestionText {
 /** Multiplier as a change vs. the default: "default", "−10%", "+5%". */
 function vsDefault(f: number): string {
 	const pct = Math.round((f - 1) * 100);
-	return pct === 0 ? 'default' : `${pct > 0 ? '+' : '−'}${Math.abs(pct)}%`;
+	return pct === 0 ? m.rv_default() : m.rv_pct({ d: `${pct > 0 ? '+' : '−'}${Math.abs(pct)}` });
 }
 
 /**
@@ -43,49 +44,63 @@ function vsDefault(f: number): string {
 export function suggestionText(s: CalibrationSuggestion): SuggestionText {
 	const from = s.from ?? 0;
 	if (s.field === 'swimPaceSPer100m') {
-		return { label: 'Swim pace', from: formatPace(from), to: `${formatPace(s.to)} /100 m` };
+		return {
+			label: m.athlete_swim_pace(),
+			from: formatPace(from),
+			to: `${formatPace(s.to)} /100 m`
+		};
 	}
 	if (s.field === 'runThresholdSPerKm') {
-		return { label: 'Run threshold', from: formatPace(from), to: `${formatPace(s.to)} /km` };
+		return {
+			label: m.athlete_run_threshold(),
+			from: formatPace(from),
+			to: `${formatPace(s.to)} /km`
+		};
 	}
 	if (s.field === 'carbsFactor' || s.field === 'fluidFactor') {
 		return {
-			label: s.field === 'carbsFactor' ? 'Carbs per hour' : 'Fluid in the heat',
+			label: s.field === 'carbsFactor' ? m.rv_carbs_per_hour() : m.rv_fluid_heat(),
 			from: vsDefault(from),
-			to: `${vsDefault(s.to)}${s.to === 1 ? '' : ' (vs. default)'}`
+			to: `${vsDefault(s.to)}${s.to === 1 ? '' : ` (${m.rv_vs_default()})`}`
 		};
 	}
 	if (s.field === 'runHoldBack') {
-		const p = (v: number) => (v === 0 ? 'default' : `+${(v * 100).toFixed(1)}%`);
+		const p = (v: number) =>
+			v === 0 ? m.rv_default() : m.rv_pct({ d: `+${formatDecimal(v * 100, 1)}` });
 		return {
-			label: 'Run hold back',
+			label: m.rv_run_hold_back(),
 			from: p(from),
-			to: `${p(s.to)}${s.to > 0 ? ' (easier, longer first block)' : ''}`
+			to: `${p(s.to)}${s.to > 0 ? ` (${m.rv_easier_first()})` : ''}`
 		};
 	}
 	if (s.field === 'ftpW') {
 		return {
-			label: 'FTP (estimate)',
-			from: s.from === null ? 'none' : `${s.from} W`,
+			label: m.rv_ftp_estimate(),
+			from: s.from === null ? m.rv_none() : `${s.from} W`,
 			to: `${s.to} W`
 		};
 	}
 	const pct = Math.round((s.to - 1) * 100);
-	const rel = pct === 0 ? 'model default' : `${pct > 0 ? '+' : '−'}${Math.abs(pct)}% vs. default`;
+	const rel =
+		pct === 0
+			? m.rv_model_default()
+			: m.rv_pct_vs_default({ d: `${pct > 0 ? '+' : '−'}${Math.abs(pct)}` });
 	return {
-		label: 'Bike aero drag',
-		from: `×${from.toFixed(2)}`,
-		to: `×${s.to.toFixed(2)} (${rel})`
+		label: m.rv_bike_drag(),
+		from: `×${formatDecimal(from, 2)}`,
+		to: `×${formatDecimal(s.to, 2)} (${rel})`
 	};
 }
 
 /** Short "you'll start from" line for the verdict card. */
 export function nextPlanLine(list: CalibrationSuggestion[]): string {
-	if (!list.length) return 'Your numbers fit this race: no change needed for your next plan.';
+	if (!list.length) return m.rv_next_none();
 	const parts = list.map((s) => {
 		const t = suggestionText(s);
-		const label = t.label.startsWith('FTP') ? t.label : t.label.toLowerCase();
+		// English lower-cases the label mid-sentence; German nouns keep their capital.
+		const label =
+			t.label.startsWith('FTP') || currentLocale() !== 'en' ? t.label : t.label.toLowerCase();
 		return `${label} ${t.to.replace(/ \(.*\)$/, '')}`;
 	});
-	return `Next time we'll start from ${parts.join(', ')}.`;
+	return m.rv_next({ list: parts.join(', ') });
 }

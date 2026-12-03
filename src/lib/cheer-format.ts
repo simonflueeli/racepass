@@ -1,4 +1,9 @@
-/** Copy helpers for the public cheer page (pure, shared by the page, OG tags and tests). */
+/**
+ * Copy helpers for the public cheer page (shared by the page, OG tags, .ics and tests). They use
+ * the current locale (`#lib/i18n`), which the cheer page sets to the athlete's language.
+ */
+import { currentLocale, intlTag, m } from '#lib/i18n/index.ts';
+import { formatPlain } from '#lib/format.ts';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = [
@@ -22,24 +27,35 @@ export function formatLongDate(iso: string | null, withYear = false): string {
 	if (!m) return '';
 	const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
 	if (Number.isNaN(d.getTime())) return '';
+	const locale = currentLocale();
+	if (locale !== 'en') {
+		// "Montag, 14. Juni" (2027)
+		return d.toLocaleDateString(intlTag(locale), {
+			timeZone: 'UTC',
+			weekday: 'long',
+			day: 'numeric',
+			month: 'long',
+			...(withYear ? { year: 'numeric' } : {})
+		});
+	}
 	const base = `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 	return withYear ? `${base} ${d.getUTCFullYear()}` : base;
 }
 
-const km = (m: number) => String(Number((m / 1000).toFixed(1)));
+const km = (meters: number) => formatPlain(Number((meters / 1000).toFixed(1)));
 
 /** "1.9 km swim, 90 km bike, 21.1 km run." */
 export function describeDistances(d: { swimM: number; bikeM: number; runM: number }): string {
-	return `${km(d.swimM)} km swim, ${km(d.bikeM)} km bike, ${km(d.runM)} km run.`;
+	return m.cheer_distances({ swim: km(d.swimM), bike: km(d.bikeM), run: km(d.runM) });
 }
 
 /** "5 hours" for a whole number of hours, else "4:45". */
 export function describeTarget(targetS: number): string {
 	const min = Math.round(targetS / 60);
 	const h = Math.floor(min / 60);
-	const m = min % 60;
-	if (m === 0) return `${h} ${h === 1 ? 'hour' : 'hours'}`;
-	return `${h}:${String(m).padStart(2, '0')}`;
+	const mm = min % 60;
+	if (mm === 0) return h === 1 ? m.cheer_hour({ h }) : m.cheer_hours({ h });
+	return `${h}:${String(mm).padStart(2, '0')}`;
 }
 
 /** The one-line race description; the goal sentence appears only when a target was set. */
@@ -49,8 +65,8 @@ export function describeRace(
 	targetS: number | null
 ): string {
 	const parts = [describeDistances(d)];
-	if (targetS) parts.push(`${name} is aiming to finish under ${describeTarget(targetS)}.`);
-	parts.push(`Here's where and when to catch ${name}.`);
+	if (targetS) parts.push(m.cheer_aiming({ name, target: describeTarget(targetS) }));
+	parts.push(m.cheer_catch({ name }));
 	return parts.join(' ');
 }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { resolve } from '$app/paths';
 
 	let { raceId, active }: { raceId: string; active: 'plan' | 'fuel' | 'export' | 'review' } =
@@ -12,7 +13,7 @@
 <!-- Desktop top bar (shown from 1024 px up). -->
 <nav
 	class="hidden items-center justify-between gap-4 border-b border-line bg-ground px-8 py-4 lg:flex"
-	aria-label="Race sections"
+	aria-label={m.tabs_aria()}
 	data-testid="plan-tabs"
 >
 	<div class="flex items-center gap-6">
@@ -34,24 +35,24 @@
 			class="{tabBase} {active === 'plan' ? on : off}"
 			aria-current={active === 'plan' ? 'page' : undefined}
 		>
-			Race plan
+			{m.race_plan()}
 		</a>
 		<a
 			href={resolve('/races/[id]/fuel', { id: raceId })}
 			class="{tabBase} {active === 'fuel' ? on : off}"
 			aria-current={active === 'fuel' ? 'page' : undefined}
 		>
-			Fuel
+			{m.tabs_fuel()}
 		</a>
 		<a href="{resolve('/races/[id]/plan', { id: raceId })}#cheer" class="{tabBase} {off}">
-			Cheer link
+			{m.race_cheer_link()}
 		</a>
 		<a
 			href={resolve('/races/[id]/review', { id: raceId })}
 			class="{tabBase} {active === 'review' ? on : off}"
 			aria-current={active === 'review' ? 'page' : undefined}
 		>
-			Review
+			{m.tabs_review()}
 		</a>
 	</div>
 	<div class="flex items-center gap-2.5">
@@ -63,13 +64,13 @@
 				: 'border-line bg-card'}"
 			aria-current={active === 'export' ? 'page' : undefined}
 		>
-			Export PDF &amp; sticker
+			{m.tabs_export()}
 		</a>
 		<a
 			href="{resolve('/races/[id]/plan', { id: raceId })}#cheer"
 			class="flex h-11 items-center rounded-xl bg-accent px-4 text-sm font-bold text-ink no-underline"
 		>
-			Share cheer link
+			{m.tabs_share_cheer()}
 		</a>
 	</div>
 </nav>

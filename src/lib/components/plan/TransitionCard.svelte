@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { formatDuration, formatPace } from '#lib/format.ts';
 	import type { FullPlanData } from '#lib/server/plans.ts';
 
@@ -10,7 +11,9 @@
 	data-testid="swim-card"
 >
 	<div>
-		<div class="text-[11px] font-bold tracking-[0.06em] text-[#2457E6] uppercase">Swim</div>
+		<div class="text-[11px] font-bold tracking-[0.06em] text-[#2457E6] uppercase">
+			{m.leg_swim()}
+		</div>
 		<div class="num text-xl font-extrabold">{formatPace(data.plan.swim.paceSPer100m)} /100 m</div>
 	</div>
 	<div>

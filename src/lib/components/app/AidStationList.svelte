@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import type { AidStation } from '#lib/engine-client.ts';
 	import { formatKm, parseNumber } from '#lib/format.ts';
 
@@ -20,7 +21,7 @@
 	function add() {
 		const km = parseNumber(kmText);
 		if (km === null || km * 1000 > distanceM) {
-			error = `Enter a distance between 0 and ${formatKm(distanceM)} km.`;
+			error = m.aidlist_err({ km: formatKm(distanceM) });
 			return;
 		}
 		error = '';
@@ -30,9 +31,9 @@
 </script>
 
 <section aria-labelledby="aid-h" class="rounded-[14px] border border-line bg-white p-3.5">
-	<h2 id="aid-h" class="text-sm font-semibold">Aid stations</h2>
+	<h2 id="aid-h" class="text-sm font-semibold">{m.race_aid_stations()}</h2>
 	{#if aidStations.length === 0}
-		<p class="mt-1 text-xs text-muted">None yet. Tap the elevation profile or enter a km below.</p>
+		<p class="mt-1 text-xs text-muted">{m.aidlist_none()}</p>
 	{:else}
 		<ul class="mt-1">
 			{#each aidStations as a, i (i)}
@@ -46,7 +47,7 @@
 					<button
 						type="button"
 						onclick={() => onRemove(i)}
-						aria-label="Remove aid station at km {formatKm(a.atM)}"
+						aria-label={m.aidlist_remove({ km: formatKm(a.atM) })}
 						class="flex h-11 w-11 items-center justify-center rounded-lg"
 					>
 						<svg
@@ -73,18 +74,18 @@
 			add();
 		}}
 	>
-		<label for="aid-km" class="sr-only">Add aid station at kilometre</label>
+		<label for="aid-km" class="sr-only">{m.aidlist_add_label()}</label>
 		<input
 			id="aid-km"
 			bind:value={kmText}
 			inputmode="decimal"
-			placeholder="Add at km, e.g. 32.5"
+			placeholder={m.aidlist_placeholder()}
 			aria-invalid={error ? 'true' : undefined}
 			aria-describedby={error ? 'aid-err' : undefined}
 			class="h-11 min-w-0 flex-1 rounded-xl border border-[#DCDCD5] bg-white px-3 text-sm"
 		/>
 		<button type="submit" class="h-11 rounded-xl bg-ink px-4 text-sm font-semibold text-white">
-			Add
+			{m.aidlist_add()}
 		</button>
 	</form>
 	{#if error}<p id="aid-err" class="mt-1.5 text-xs font-medium text-[#B42318]">{error}</p>{/if}

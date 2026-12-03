@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { CURRENCIES, type Currency } from '#lib/currency.ts';
 
 	let { value, onchange }: { value: Currency; onchange: (c: Currency) => void } = $props();
@@ -6,7 +7,7 @@
 
 <div
 	role="group"
-	aria-label="Currency"
+	aria-label={m.currency_label()}
 	data-testid="currency-switch"
 	class="inline-flex rounded-full border border-[#C9C9C1] p-0.5 text-xs font-bold"
 >

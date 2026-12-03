@@ -137,10 +137,24 @@ describe('loadPublicCheer', () => {
 		const { db, slug } = await publicWorld();
 		const c = await loadPublicCheer(db, noFiles, slug);
 		expect(Object.keys(c).sort()).toEqual(
-			['date', 'displayName', 'distances', 'raceName', 'spots', 'targetS', 'timezone'].sort()
+			[
+				'date',
+				'displayName',
+				'distances',
+				'locale',
+				'raceName',
+				'spots',
+				'targetS',
+				'timezone'
+			].sort()
 		);
 		expect(Object.keys(c.distances).sort()).toEqual(['bikeM', 'runM', 'swimM']);
-		for (const s of c.spots) expect(Object.keys(s).sort()).toEqual(['clockTime', 'label', 'note']);
+		const spotKeys = ['clockTime', 'label', 'labelKey', 'note', 'noteKey'];
+		for (const s of c.spots) {
+			expect(Object.keys(s).filter((k) => !spotKeys.includes(k))).toEqual([]);
+			expect(Object.keys(s)).toEqual(expect.arrayContaining(['clockTime', 'label', 'note']));
+		}
+		expect(c.locale).toBe('en');
 		expect(c).toMatchObject({
 			displayName: 'Zoë',
 			raceName: 'R',

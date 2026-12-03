@@ -15,6 +15,7 @@ import { unsubscribeUrl } from './unsubscribe.ts';
 import { paidAccess } from './weather/job.ts';
 import { logEvent } from '#lib/error-log.ts';
 import { todayIn } from '#lib/zone-date.ts';
+import { m, storedLocale, withLocale, type Locale } from '#lib/i18n/index.ts';
 
 const DAY_MS = 24 * 3600 * 1000;
 /** Candidate rows read per run (races of the last few days without a review or nudge). */
@@ -78,29 +79,39 @@ export function nudgeEmailContent(i: {
 	raceName: string;
 	reviewUrl: string;
 	unsubscribeUrl: string;
+	/** Recipient's language; English when omitted. */
+	locale?: Locale;
 }): EmailMessage {
-	const subject = `How did ${i.raceName} go?`;
-	const intro = `How did ${i.raceName} go? Upload your race file from your watch (or type your splits) and see plan vs actual for every leg and bike section, plus better numbers for your next race.`;
-	const privacy =
-		'The file is read on your device; only your splits and averages are stored unless you choose to keep it.';
+	return withLocale(i.locale ?? 'en', () => nudgeContent(i));
+}
+
+function nudgeContent(i: {
+	to: string;
+	raceName: string;
+	reviewUrl: string;
+	unsubscribeUrl: string;
+}): EmailMessage {
+	const subject = m.nudge_subject({ race: i.raceName });
+	const intro = m.nudge_intro({ race: i.raceName });
+	const privacy = m.nudge_privacy();
 	const text = [
-		'Hi,',
+		m.email_hi(),
 		'',
 		intro,
 		'',
-		`Upload your race file: ${i.reviewUrl}`,
+		`${m.nudge_upload()}: ${i.reviewUrl}`,
 		'',
 		privacy,
-		`Stop race review emails: ${i.unsubscribeUrl}`,
+		`${m.nudge_stop()}: ${i.unsubscribeUrl}`,
 		'',
 		'Pacecard'
 	].join('\n');
 	const html = [
-		'<p>Hi,</p>',
+		`<p>${esc(m.email_hi())}</p>`,
 		`<p>${esc(intro)}</p>`,
-		`<p><a href="${esc(i.reviewUrl)}" style="display:inline-block;background:#FF5A1F;color:#0E1116;font-weight:700;padding:14px 22px;border-radius:12px;text-decoration:none">Upload your race file</a></p>`,
+		`<p><a href="${esc(i.reviewUrl)}" style="display:inline-block;background:#FF5A1F;color:#0E1116;font-weight:700;padding:14px 22px;border-radius:12px;text-decoration:none">${esc(m.nudge_upload())}</a></p>`,
 		`<p style="color:#5C6170">${esc(privacy)}</p>`,
-		`<p style="color:#5C6170"><a href="${esc(i.unsubscribeUrl)}" style="color:#5C6170">Stop race review emails</a></p>`
+		`<p style="color:#5C6170"><a href="${esc(i.unsubscribeUrl)}" style="color:#5C6170">${esc(m.nudge_stop())}</a></p>`
 	].join('');
 	return {
 		to: i.to,
@@ -148,7 +159,8 @@ export async function runReviewNudgeJob(deps: NudgeDeps): Promise<NudgeResult> {
 			date: t.race.date,
 			timezone: t.race.timezone,
 			bikeCourseId: t.race.bikeCourseId,
-			email: t.user.email
+			email: t.user.email,
+			locale: t.user.locale
 		})
 		.from(t.race)
 		.innerJoin(t.user, eq(t.user.id, t.race.userId))
@@ -190,7 +202,7 @@ export async function runReviewNudgeJob(deps: NudgeDeps): Promise<NudgeResult> {
 
 async function nudge(
 	deps: NudgeDeps,
-	race: { id: string; userId: string; name: string; email: string },
+	race: { id: string; userId: string; name: string; email: string; locale: string | null },
 	now: number
 ): Promise<'sent' | 'claimed' | 'failed'> {
 	const { db } = deps;
@@ -207,7 +219,8 @@ async function nudge(
 				to: race.email,
 				raceName: race.name,
 				reviewUrl,
-				unsubscribeUrl: await unsubscribeUrl(deps.origin, deps.secret, race.userId, 'review')
+				unsubscribeUrl: await unsubscribeUrl(deps.origin, deps.secret, race.userId, 'review'),
+				locale: storedLocale(race.locale)
 			}),
 			reviewUrl
 		);

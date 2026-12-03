@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -73,45 +74,42 @@
 <AppShell>
 	<div class="px-6 pt-12" role="status">
 		{#if status.status === 'fulfilled' && status.active}
-			<div class="text-[13px] font-semibold text-accent-dark">Payment received</div>
+			<div class="text-[13px] font-semibold text-accent-dark">{m.success_received()}</div>
 			<h1 class="mt-2 num text-[52px] leading-[0.9] font-extrabold uppercase">
-				{status.kind === 'race_pass' ? 'Race Pass' : 'Season Pass'}<br />unlocked
+				{status.kind === 'race_pass' ? 'Race Pass' : 'Season Pass'}<br />{m.success_unlocked()}
 			</h1>
 			<p class="mt-3 text-sm text-muted">
-				{status.kind === 'race_pass'
-					? 'Taking you to your race plan…'
-					: 'Unlimited races for 12 months. Taking you to your races…'}
+				{status.kind === 'race_pass' ? m.success_to_plan() : m.success_to_races()}
 			</p>
 		{:else if status.status === 'fulfilled'}
-			<h1 class="mt-2 num text-[40px] leading-[0.9] font-extrabold uppercase">Refunded</h1>
+			<h1 class="mt-2 num text-[40px] leading-[0.9] font-extrabold uppercase">
+				{m.success_refunded()}
+			</h1>
 			<p class="mt-3 text-sm text-muted">
-				This purchase was refunded, so it no longer unlocks plans.
+				{m.success_refunded_text()}
 			</p>
 		{:else if status.status === 'processing'}
 			<h1 class="mt-2 num text-[40px] leading-[0.9] font-extrabold uppercase">
-				Payment processing
+				{m.success_processing()}
 			</h1>
-			<p class="mt-3 text-sm text-muted">
-				Payment processing — we'll unlock your plan as soon as it clears.
-			</p>
+			<p class="mt-3 text-sm text-muted">{m.success_processing_text()}</p>
 			{#if gaveUp}
 				<p class="mt-3 text-sm text-muted">
-					This can take a while for some payment methods. You can close this page; your plan unlocks
-					automatically.
+					{m.success_slow()}
 				</p>
 			{/if}
 		{:else}
 			<h1 class="mt-2 num text-[40px] leading-[0.9] font-extrabold uppercase">
-				Payment not completed
+				{m.success_not_completed()}
 			</h1>
-			<p class="mt-3 text-sm text-muted">Nothing was charged. You can try again any time.</p>
+			<p class="mt-3 text-sm text-muted">{m.success_not_charged()}</p>
 		{/if}
 	</div>
 	<div class="mt-auto px-4 pt-6 pb-6">
 		<Cta href={target}>
 			{status.status === 'fulfilled' && status.kind === 'race_pass' && status.raceId
-				? 'Open my race plan'
-				: 'Go to my races'}
+				? m.pass_open_plan()
+				: m.success_go_races()}
 		</Cta>
 	</div>
 </AppShell>

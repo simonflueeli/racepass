@@ -16,3 +16,5 @@ drizzle/meta/
 /docs/
 CLAUDE.md
 README.md
+/src/lib/paraglide/
+/project.inlang/cache/

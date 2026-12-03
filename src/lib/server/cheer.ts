@@ -1,7 +1,8 @@
 /**
  * Public cheer link (F10). Privacy contract: the public loader returns ONLY the keys of
  * `PublicCheer` (first name, race name/date, distances, optional target time, spot label/note/clock
- * time). Never weight, power, paces, email or ids. Keep it that way: tests assert the exact keys.
+ * time and their text keys, the athlete's language). Never weight, power, paces, email or ids. Keep
+ * it that way: tests assert the exact keys.
  */
 import { error } from '@sveltejs/kit';
 import { and, desc, eq } from 'drizzle-orm';
@@ -14,6 +15,7 @@ import type { PlanInputs } from './races';
 import type { CheerView } from '#lib/cheer-format.ts';
 import { ENGINE_VERSION } from '#lib/engine/index.ts';
 import type { CheerSpot } from '#lib/engine-client.ts';
+import { storedLocale, type Locale } from '#lib/i18n/index.ts';
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz0123456789';
 const MAX_NAME = 30;
@@ -130,7 +132,9 @@ export interface PublicCheer {
 	distances: { swimM: number; bikeM: number; runM: number };
 	/** Target finish time in seconds when the athlete set one. */
 	targetS: number | null;
-	spots: { label: string; note: string; clockTime: string }[];
+	spots: Pick<CheerSpot, 'label' | 'note' | 'clockTime' | 'labelKey' | 'noteKey'>[];
+	/** The athlete's language: the cheer page and .ics are written in it. */
+	locale: Locale;
 }
 
 function notActive(): never {
@@ -164,10 +168,12 @@ export async function loadPublicCheer(
 			timezone: t.race.timezone,
 			bikeCourseId: t.race.bikeCourseId,
 			goalType: t.race.goalType,
-			goalTimeS: t.race.goalTimeS
+			goalTimeS: t.race.goalTimeS,
+			locale: t.user.locale
 		})
 		.from(t.cheerLink)
 		.innerJoin(t.race, eq(t.race.id, t.cheerLink.raceId))
+		.leftJoin(t.user, eq(t.user.id, t.race.userId))
 		.where(and(eq(t.cheerLink.slug, slug)))
 		.get();
 	if (!row || !row.enabled) notActive();
@@ -206,7 +212,14 @@ export async function loadPublicCheer(
 		timezone,
 		distances: { swimM: setup.swimM, bikeM: setup.bikeM, runM: setup.runM },
 		targetS: row.goalType === 'target' && row.goalTimeS ? row.goalTimeS : null,
-		spots: cheer.map((s) => ({ label: s.label, note: s.note, clockTime: s.clockTime }))
+		spots: cheer.map((s) => ({
+			label: s.label,
+			note: s.note,
+			clockTime: s.clockTime,
+			...(s.labelKey ? { labelKey: s.labelKey } : {}),
+			...(s.noteKey ? { noteKey: s.noteKey } : {})
+		})),
+		locale: storedLocale(row.locale)
 	};
 }
 

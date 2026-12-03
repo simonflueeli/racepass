@@ -1,4 +1,4 @@
-import { redirect } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import type { Actions, PageServerLoad } from './$types';
 import { getAuth } from '#lib/server/auth.ts';
@@ -6,6 +6,7 @@ import { getDb } from '#lib/server/db/index.ts';
 import { user as userTable } from '#lib/server/db/schema.ts';
 import { requireUser, requireUserOrLogin } from '#lib/server/guards.ts';
 import { listPasses } from '#lib/server/entitlements.ts';
+import { LOCALE_COOKIE, LOCALE_COOKIE_MAX_AGE_S, isLocale } from '#lib/i18n/index.ts';
 
 export const load: PageServerLoad = async (event) => {
 	const user = requireUserOrLogin(event);
@@ -17,6 +18,7 @@ export const load: PageServerLoad = async (event) => {
 		.get();
 	return {
 		email: user.email,
+		locale: event.locals.locale,
 		name: user.name,
 		weatherEmails: row?.weatherEmails ?? true,
 		reviewEmails: row?.reviewEmails ?? true,
@@ -38,6 +40,21 @@ export const actions: Actions = {
 		const on = (await event.request.formData()).get('on') === '1';
 		await getDb().update(userTable).set({ reviewEmails: on }).where(eq(userTable.id, user.id));
 		return { reviewEmails: on };
+	},
+	/** UI and email language; also remembered in the `pc_locale` cookie for signed-out pages. */
+	locale: async (event) => {
+		const user = requireUser(event);
+		const locale = (await event.request.formData()).get('locale');
+		if (!isLocale(locale)) return fail(400, { error: 'locale' });
+		await getDb().update(userTable).set({ locale }).where(eq(userTable.id, user.id));
+		event.cookies.set(LOCALE_COOKIE, locale, {
+			path: '/',
+			maxAge: LOCALE_COOKIE_MAX_AGE_S,
+			httpOnly: false,
+			sameSite: 'lax'
+		});
+		event.locals.locale = locale;
+		return { locale };
 	},
 	signOut: async (event) => {
 		try {

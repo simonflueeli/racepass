@@ -13,17 +13,30 @@
 		sectionTargetShort,
 		sectionTerrain
 	} from '#lib/plan-format.ts';
-	import { formatDate, formatDuration, formatHM, formatKm, formatPace } from '#lib/format.ts';
+	import {
+		formatDate,
+		formatDecimal,
+		formatDuration,
+		formatHM,
+		formatKm,
+		formatPace
+	} from '#lib/format.ts';
+	import { currentLocale, m } from '#lib/i18n/index.ts';
+	import { bikeCue, cheerLabel, fuelWhat, sectionLabel } from '#lib/i18n/engine-text.ts';
 	import type { FullPlanData } from '#lib/server/plans.ts';
 
 	let { data, cheer }: { data: FullPlanData; cheer: CheerView } = $props();
 
 	const cheerSpots = $derived(data.plan.cheer);
-	const summary = $derived(
-		cheerSpots.length
-			? `Family sees where to stand and when you'll pass: ${cheerSpots[0].label.toLowerCase()} ${cheerSpots[0].clockTime}, finish ${cheerSpots[cheerSpots.length - 1].clockTime}.`
-			: "Family sees where to stand and when you'll pass."
-	);
+	const summary = $derived.by(() => {
+		if (!cheerSpots.length) return m.desktop_cheer_summary_empty();
+		const first = cheerLabel(cheerSpots[0]);
+		return m.desktop_cheer_summary({
+			first: currentLocale() === 'en' ? first.toLowerCase() : first,
+			time: cheerSpots[0].clockTime,
+			finish: cheerSpots[cheerSpots.length - 1].clockTime
+		});
+	});
 
 	const p = $derived(data.plan);
 	let loop = $state(1);
@@ -62,15 +75,17 @@
 				{formatDuration(p.totalS)}
 			</div>
 			<div class="mt-2.5 text-sm">
-				<b>Predicted finish</b>
-				<span class="text-muted">· likely {formatHM(p.rangeS[0])} – {formatHM(p.rangeS[1])}</span>
+				<b>{m.predicted_finish()}</b>
+				<span class="text-muted">
+					· {m.predicted_likely({ from: formatHM(p.rangeS[0]), to: formatHM(p.rangeS[1]) })}
+				</span>
 			</div>
 		</div>
 		<SplitBar prediction={p} />
 		<div class="rounded-[20px] border border-line bg-card">
 			<div class="flex items-center justify-between px-[18px] py-3.5">
 				<span class="text-[11px] font-bold tracking-[0.07em] text-[#2457E6] uppercase">
-					Swim · {formatKm(data.distances.swimM)} km
+					{m.leg_swim()} · {formatKm(data.distances.swimM)} km
 				</span>
 				<span>
 					<span class="num text-[22px] font-extrabold">{formatDuration(p.swimS)}</span>
@@ -83,14 +98,14 @@
 			</div>
 			<div class="flex items-center justify-between border-t border-line-soft px-[18px] py-3.5">
 				<span class="text-[11px] font-bold tracking-[0.07em] text-accent-dark uppercase">
-					Bike · {formatKm(data.distances.bikeM, 0)} km
+					{m.leg_bike()} · {formatKm(data.distances.bikeM, 0)} km
 				</span>
 				<span>
 					<span class="num text-[22px] font-extrabold">{formatDuration(p.bikeS)}</span>
 					<span class="text-xs text-muted">
 						{p.bike.avgW !== null
 							? `${Math.round(p.bike.avgW)} W`
-							: `${p.bike.avgKmh.toFixed(1)} km/h`}
+							: `${formatDecimal(p.bike.avgKmh, 1)} km/h`}
 					</span>
 				</span>
 			</div>
@@ -100,7 +115,7 @@
 			</div>
 			<div class="flex items-center justify-between border-t border-line-soft px-[18px] py-3.5">
 				<span class="text-[11px] font-bold tracking-[0.07em] uppercase">
-					Run · {formatKm(data.distances.runM)} km
+					{m.leg_run()} · {formatKm(data.distances.runM)} km
 				</span>
 				<span>
 					<span class="num text-[22px] font-extrabold">{formatDuration(p.runS)}</span>
@@ -117,24 +132,29 @@
 			<div class="flex flex-wrap items-baseline justify-between gap-2">
 				<div>
 					<span class="text-[11px] font-bold tracking-[0.07em] text-accent-dark uppercase">
-						Bike pacing
+						{m.desktop_bike_pacing()}
 					</span>
 					<div class="mt-1 num text-[40px] font-extrabold">
 						{#if p.bike.avgW !== null}
 							{Math.round(p.bike.avgW)} W
 							<span class="text-base font-normal text-muted">
-								avg · NP {Math.round(p.bike.npW ?? 0)} W · IF {(
-									p.bike.intensityFactor ?? 0
-								).toFixed(2)}
+								{m.desktop_avg()} · NP {Math.round(p.bike.npW ?? 0)} W · IF {formatDecimal(
+									p.bike.intensityFactor ?? 0,
+									2
+								)}
 							</span>
 						{:else}
-							{p.bike.avgKmh.toFixed(1)} km/h
-							<span class="text-base font-normal text-muted">avg</span>
+							{formatDecimal(p.bike.avgKmh, 1)} km/h
+							<span class="text-base font-normal text-muted">{m.desktop_avg()}</span>
 						{/if}
 					</div>
 				</div>
 				{#if loops > 1}
-					<div role="group" aria-label="Show loop" class="flex gap-1 rounded-xl bg-ground p-1">
+					<div
+						role="group"
+						aria-label={m.desktop_show_loop()}
+						class="flex gap-1 rounded-xl bg-ground p-1"
+					>
 						{#each Array.from({ length: loops }, (_, i) => i + 1) as n (n)}
 							<button
 								type="button"
@@ -144,7 +164,7 @@
 									? 'bg-ink text-white'
 									: 'text-ink'}"
 							>
-								Loop {n}
+								{m.plan_loop({ n })}
 							</button>
 						{/each}
 					</div>
@@ -163,7 +183,9 @@
 						data-testid="strip-label"
 					>
 						{#if px >= 24}
-							<span class="block truncate">{px >= 96 ? s.label : sectionLabelShort(s)}</span>
+							<span class="block truncate">
+								{px >= 96 ? sectionLabel(s) : sectionLabelShort(s)}
+							</span>
 							<span class="block num text-base font-extrabold">
 								{#if px >= 64}{t.text}{:else if px >= 36}{sectionTargetCompact(s)}{:else}&nbsp;{/if}
 							</span>
@@ -178,7 +200,7 @@
 				{sections}
 				power
 				height={200}
-				label="Elevation profile of bike loop {loop} with target power per section"
+				label={m.desktop_profile_label({ loop })}
 			/>
 			<div class="mt-1.5 flex justify-between text-[11px] text-muted">
 				{#each axis as k, i (i)}<span>km {k}</span>{/each}
@@ -189,12 +211,12 @@
 			<table class="w-full border-collapse text-sm" data-testid="section-table">
 				<thead>
 					<tr>
-						<th scope="col" class={th}>Section</th>
-						<th scope="col" class={th}>Terrain</th>
-						<th scope="col" class={th}>Target</th>
-						<th scope="col" class={th}>Speed</th>
-						<th scope="col" class={th}>Split</th>
-						<th scope="col" class={th}>Cue</th>
+						<th scope="col" class={th}>{m.desktop_th_section()}</th>
+						<th scope="col" class={th}>{m.desktop_th_terrain()}</th>
+						<th scope="col" class={th}>{m.desktop_th_target()}</th>
+						<th scope="col" class={th}>{m.desktop_th_speed()}</th>
+						<th scope="col" class={th}>{m.desktop_th_split()}</th>
+						<th scope="col" class={th}>{m.desktop_th_cue()}</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -204,9 +226,9 @@
 							<td class="{td} whitespace-nowrap">{sectionKm(s)}</td>
 							<td class="{td} whitespace-nowrap">{sectionTerrain(s)}</td>
 							<td class="{tdn} {t.kind === 'cap' ? 'text-accent-dark' : ''}">{t.text}</td>
-							<td class={tdn}>{s.speedKmh.toFixed(1)}</td>
+							<td class={tdn}>{formatDecimal(s.speedKmh, 1)}</td>
 							<td class={tdn}>{formatDuration(s.durationS)}</td>
-							<td class="{td} text-muted">{s.cue}</td>
+							<td class="{td} text-muted">{bikeCue(s)}</td>
 						</tr>
 					{/each}
 				</tbody>
@@ -218,8 +240,10 @@
 	<aside class="flex max-w-[320px] min-w-[280px] flex-1 flex-col gap-4">
 		<div class="rounded-[20px] border border-line bg-card px-[18px] pt-4 pb-2">
 			<div class="flex items-baseline justify-between">
-				<span class="text-[11px] font-bold tracking-[0.07em] uppercase">Fuel · bike</span>
-				<span class="text-xs text-muted">{p.fuel.carbsGPerH} g carbs / h</span>
+				<span class="text-[11px] font-bold tracking-[0.07em] uppercase">
+					{m.desktop_fuel_bike()}
+				</span>
+				<span class="text-xs text-muted">{m.desktop_carbs_per_h({ g: p.fuel.carbsGPerH })}</span>
 			</div>
 			{#each bikeFuel as item, i (i)}
 				<div
@@ -229,7 +253,7 @@
 				>
 					<span class="num text-[17px] font-extrabold">{fuelTimeLabel(item, bikeStartS(p))}</span>
 					<span>
-						{#if item.aidStation}<b>{item.what}</b>{:else}{item.what}{/if}
+						{#if item.aidStation}<b>{fuelWhat(item)}</b>{:else}{fuelWhat(item)}{/if}
 					</span>
 					<span class="num text-[15px] font-extrabold">
 						{item.carbsG > 0 ? `${item.carbsG} g` : '—'}
@@ -240,7 +264,7 @@
 				href={resolve('/races/[id]/fuel', { id: data.race.id })}
 				class="block py-3 text-[13px] font-semibold"
 			>
-				Full fuel plan
+				{m.desktop_full_fuel()}
 			</a>
 		</div>
 		<CheerControl raceId={data.race.id} {cheer} mode="card" {summary} />

@@ -1,14 +1,16 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import type { FuelItem } from '#lib/engine-client.ts';
 	import { fuelTimeLabel } from '#lib/plan-format.ts';
+	import { fuelNote, fuelWhat } from '#lib/i18n/engine-text.ts';
 
 	let { items, bikeStartS }: { items: FuelItem[]; bikeStartS: number } = $props();
 
-	const phases = [
-		{ leg: 'pre', title: 'Race morning', color: 'text-muted' },
-		{ leg: 'bike', title: 'Bike', color: 'text-accent-dark' },
-		{ leg: 'run', title: 'Run', color: '' }
-	] as const;
+	const phases = $derived([
+		{ leg: 'pre', title: m.fuel_race_morning(), color: 'text-muted' },
+		{ leg: 'bike', title: m.leg_bike(), color: 'text-accent-dark' },
+		{ leg: 'run', title: m.leg_run(), color: '' }
+	] as const);
 
 	const grams = (i: FuelItem) => (i.carbsG > 0 ? `${i.carbsG} g` : '—');
 	// "km 6 · note" -> keep the full note; the engine already puts the km first on the bike.
@@ -58,8 +60,8 @@
 						></span>
 					{/if}
 					<span class="text-sm leading-tight">
-						{#if item.aidStation}<b>{item.what}</b>{:else}{item.what}{/if}
-						{#if item.note}<small class="block text-[11px] text-muted">{item.note}</small>{/if}
+						{#if item.aidStation}<b>{fuelWhat(item)}</b>{:else}{fuelWhat(item)}{/if}
+						{#if item.note}<small class="block text-[11px] text-muted">{fuelNote(item)}</small>{/if}
 					</span>
 					<span class="num text-[15px] font-extrabold">{grams(item)}</span>
 				</div>

@@ -10,13 +10,14 @@ import { isDevToolsEnabled } from '#lib/server/devtools.ts';
 import { consumeLoginRateLimit, normaliseEmail } from '#lib/server/rate-limit.ts';
 import { safeNext } from '#lib/server/redirect.ts';
 import { logEvent } from '#lib/error-log.ts';
+import { m } from '#lib/i18n/index.ts';
 
 const field = (form: FormData, k: string) => {
 	const v = form.get(k);
 	return typeof v === 'string' ? v : '';
 };
 
-const TOO_MANY = 'Too many attempts. Please try again in 10 minutes.';
+const TOO_MANY = () => m.login_err_too_many();
 
 export const load: PageServerLoad = ({ locals, url }) => {
 	const next = safeNext(url.searchParams.get('next'));
@@ -34,7 +35,7 @@ export const actions: Actions = {
 		const next = safeNext(field(form, 'next'));
 		const email = z.email().safeParse(field(form, 'email').trim());
 		if (!email.success) {
-			return fail(400, { error: 'Enter a valid email address.', email: '', next });
+			return fail(400, { error: m.login_err_email(), email: '', next });
 		}
 		const address = normaliseEmail(email.data);
 		// Shared D1 limiter (per IP and per email): this action calls the auth API directly, so
@@ -47,7 +48,7 @@ export const actions: Actions = {
 			});
 			if (!limit.allowed) {
 				logEvent('warn', 'login_rate_limited');
-				return fail(429, { error: TOO_MANY, email: email.data, next });
+				return fail(429, { error: TOO_MANY(), email: email.data, next });
 			}
 		}
 		try {
@@ -61,11 +62,11 @@ export const actions: Actions = {
 			});
 		} catch (e) {
 			if (isAPIError(e) && e.statusCode === 429) {
-				return fail(429, { error: TOO_MANY, email: email.data, next });
+				return fail(429, { error: TOO_MANY(), email: email.data, next });
 			}
 			logEvent('error', 'magic_link_failed', {}, e);
 			return fail(500, {
-				error: 'We could not send the email. Please try again in a minute.',
+				error: m.login_err_send(),
 				email: email.data,
 				next
 			});
@@ -75,13 +76,13 @@ export const actions: Actions = {
 	},
 
 	google: async (event) => {
-		if (!isGoogleEnabled()) return fail(404, { error: 'Google sign-in is off.' });
+		if (!isGoogleEnabled()) return fail(404, { error: m.login_err_google_off() });
 		const form = await event.request.formData();
 		const next = safeNext(field(form, 'next'));
 		const res = await getAuth(event).api.signInSocial({
 			body: { provider: 'google', callbackURL: next }
 		});
-		if (!res.url) return fail(500, { error: 'Google sign-in is not available right now.' });
+		if (!res.url) return fail(500, { error: m.login_err_google_down() });
 		redirect(303, res.url);
 	}
 };

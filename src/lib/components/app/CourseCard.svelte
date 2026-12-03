@@ -1,11 +1,12 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import type { AidStation, Course } from '#lib/engine-client.ts';
 	import { formatKm, formatMeters } from '#lib/format.ts';
 
 	let {
 		course,
 		aidStations,
-		label = 'BIKE',
+		label = m.export_bike_caps(),
 		onAddAid
 	}: {
 		course: Course;
@@ -85,7 +86,9 @@
 	const eleArea = $derived(`${eleLine}L${EW} ${EH}L0 ${EH}Z`);
 
 	const climbs = $derived(course.sections.filter((s) => s.kind === 'climb').length);
-	const loopText = $derived(`${label} · ${course.loops} ${course.loops === 1 ? 'LOOP' : 'LOOPS'}`);
+	const loopText = $derived(
+		`${label} · ${course.loops === 1 ? m.course_loop_caps({ n: 1 }) : m.course_loops_caps({ n: course.loops })}`
+	);
 
 	function tap(e: MouseEvent & { currentTarget: HTMLButtonElement }) {
 		if (!onAddAid || e.detail === 0) return; // keyboard activation has no position
@@ -102,7 +105,7 @@
 			preserveAspectRatio="xMidYMid meet"
 			class="h-full w-full"
 			role="img"
-			aria-label="{label.toLowerCase()} course map, {course.loops}-loop route"
+			aria-label={m.course_map_aria({ what: label.toLowerCase(), n: course.loops })}
 		>
 			<g stroke="#DCDFD6" stroke-width="1">
 				<path d="M0 44H342M0 88H342M0 132H342M86 0V176M171 0V176M256 0V176" />
@@ -133,7 +136,7 @@
 			type="button"
 			onclick={tap}
 			disabled={!onAddAid}
-			aria-label="Elevation profile. Tap to add an aid station at that point."
+			aria-label={m.course_profile_aria()}
 			class="relative block h-14 w-full cursor-crosshair border-0 bg-transparent p-0 disabled:cursor-default"
 		>
 			<svg
@@ -172,17 +175,17 @@
 			<div class="num text-[26px] font-extrabold">
 				{formatKm(course.distanceM)}<span class="text-sm"> km</span>
 			</div>
-			<div class="text-[11px] text-muted">Distance</div>
+			<div class="text-[11px] text-muted">{m.new_distance()}</div>
 		</div>
 		<div class="border-l border-line-soft px-4 py-3">
 			<div class="num text-[26px] font-extrabold">
 				{formatMeters(course.gainM)}<span class="text-sm"> m</span>
 			</div>
-			<div class="text-[11px] text-muted">Climbing</div>
+			<div class="text-[11px] text-muted">{m.course_climbing()}</div>
 		</div>
 		<div class="border-l border-line-soft px-4 py-3">
 			<div class="num text-[26px] font-extrabold">{climbs}</div>
-			<div class="text-[11px] text-muted">Key climbs</div>
+			<div class="text-[11px] text-muted">{m.course_key_climbs()}</div>
 		</div>
 	</div>
 </div>

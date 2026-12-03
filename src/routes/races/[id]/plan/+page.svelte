@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { resolve } from '$app/paths';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
 	import AppShell from '#lib/components/app/AppShell.svelte';
@@ -17,7 +18,7 @@
 	let { data }: PageProps = $props();
 </script>
 
-<svelte:head><title>Race plan · {data.race.name} · Pacecard</title></svelte:head>
+<svelte:head><title>{m.race_plan()} · {data.race.name} · Pacecard</title></svelte:head>
 
 {#if data.locked}
 	<LockedPlan {data} what="race plan" />
@@ -25,7 +26,10 @@
 	<!-- Phone layout -->
 	<div class="lg:hidden" data-testid="plan-mobile">
 		<AppShell>
-			<AppHeader backHref={resolve('/races/[id]', { id: data.race.id })} backLabel="Back to race">
+			<AppHeader
+				backHref={resolve('/races/[id]', { id: data.race.id })}
+				backLabel={m.back_to_race()}
+			>
 				{#snippet right()}
 					<span
 						class="rounded-md bg-ink px-2 py-[5px] text-[11px] font-bold tracking-[0.08em] text-white"
@@ -43,7 +47,7 @@
 				<WeatherCard view={data.weather} class="mx-4 mt-4" />
 			{/if}
 
-			<section class="flex flex-col gap-2.5 px-4 pt-4" aria-label="Plan by leg">
+			<section class="flex flex-col gap-2.5 px-4 pt-4" aria-label={m.plan_by_leg()}>
 				<BikeCard {data} />
 				<RunCard {data} />
 				<TransitionCard {data} />
@@ -54,7 +58,7 @@
 					href={resolve('/races/[id]/export', { id: data.race.id })}
 					class="flex h-12 items-center justify-center rounded-2xl border border-line bg-card text-sm font-semibold no-underline"
 				>
-					Export stickers, wallpaper &amp; PDF
+					{m.plan_export_all()}
 				</a>
 			</div>
 
@@ -63,7 +67,7 @@
 					href={resolve('/races/[id]/fuel', { id: data.race.id })}
 					class="flex h-[54px] items-center justify-center rounded-2xl bg-accent text-[15px] font-bold text-ink no-underline"
 				>
-					Fuel plan
+					{m.race_fuel_plan()}
 				</a>
 				<CheerControl
 					raceId={data.race.id}

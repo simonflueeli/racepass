@@ -15,6 +15,32 @@ import { getEnv } from './bindings';
 import { sendMagicLink } from './email';
 import { isDevToolsEnabled, missingAuthConfig } from './devtools';
 import { betterAuthRateLimitStorage } from './rate-limit';
+import { eq } from 'drizzle-orm';
+import { BASE_LOCALE, isLocale, type Locale } from '#lib/i18n/resolve.ts';
+
+/** The locale of the request being served (hooks.server.ts), English outside a request. */
+function requestLocale(): Locale {
+	try {
+		return getRequestEvent().locals.locale ?? BASE_LOCALE;
+	} catch {
+		return BASE_LOCALE;
+	}
+}
+
+/** A known user's saved language, else the language of the page they signed in from. */
+async function recipientLocale(email: string): Promise<Locale> {
+	try {
+		const row = await getDb()
+			.select({ locale: schema.user.locale })
+			.from(schema.user)
+			.where(eq(schema.user.email, email.toLowerCase()))
+			.get();
+		if (isLocale(row?.locale)) return row.locale;
+	} catch {
+		// Fall back to the request's language.
+	}
+	return requestLocale();
+}
 
 export const SESSION_MAX_AGE_S = 60 * 60 * 24 * 30;
 export const MAGIC_LINK_TTL_S = 15 * 60;
@@ -48,7 +74,17 @@ export function createAuth(origin: string) {
 		database: drizzleAdapter(db, { provider: 'sqlite', schema }),
 		user: {
 			additionalFields: {
-				isAdmin: { type: 'boolean', defaultValue: false, input: false }
+				isAdmin: { type: 'boolean', defaultValue: false, input: false },
+				locale: { type: 'string', required: false, input: false }
+			}
+		},
+		// New accounts keep the language of the page they signed up on, so emails sent later (cron,
+		// no visitor) are in that language. /account changes it.
+		databaseHooks: {
+			user: {
+				create: {
+					before: (user) => Promise.resolve({ data: { ...user, locale: requestLocale() } })
+				}
 			}
 		},
 		session: {
@@ -82,7 +118,7 @@ export function createAuth(origin: string) {
 			magicLink({
 				expiresIn: MAGIC_LINK_TTL_S,
 				sendMagicLink: async ({ email, url }) => {
-					await sendMagicLink(email, url, env, { isDev: dev });
+					await sendMagicLink(email, url, env, { isDev: dev }, await recipientLocale(email));
 				}
 			}),
 			sveltekitCookies(getRequestEvent)

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -13,14 +14,15 @@
 	import type { GpxFile } from '#lib/draft/types.ts';
 	import { courseFromText, MAX_GPX_BYTES, MAX_LOOPS, raceDistances } from '#lib/plan-flow.ts';
 	import { formatKm, formatMeters, parseNumber } from '#lib/format.ts';
+	import { courseWarnings, engineErrorText } from '#lib/i18n/engine-text.ts';
 
-	const TYPES: { value: DistanceType; label: string }[] = [
-		{ value: 'sprint', label: 'Sprint' },
-		{ value: 'olympic', label: 'Olympic' },
+	const TYPES = $derived<{ value: DistanceType; label: string }[]>([
+		{ value: 'sprint', label: m.new_type_sprint() },
+		{ value: 'olympic', label: m.new_type_olympic() },
 		{ value: '70.3', label: '70.3' },
-		{ value: 'full', label: 'Full' },
-		{ value: 'custom', label: 'Custom' }
-	];
+		{ value: 'full', label: m.new_type_full() },
+		{ value: 'custom', label: m.new_type_custom() }
+	]);
 
 	let loaded = $state(false);
 	let name = $state('');
@@ -79,12 +81,12 @@
 		try {
 			return { course: courseFromText(text, { loops }) };
 		} catch (e) {
-			return { error: e instanceof Error ? e.message : 'Could not read this file.' };
+			return { error: engineErrorText(e, m.new_err_read()) };
 		}
 	}
 
 	async function readGpx(file: File): Promise<{ gpx?: GpxFile; error?: string }> {
-		if (file.size > MAX_GPX_BYTES) return { error: 'This file is larger than 10 MB.' };
+		if (file.size > MAX_GPX_BYTES) return { error: m.new_err_size() };
 		return { gpx: { fileName: file.name, text: await file.text() } };
 	}
 
@@ -93,7 +95,7 @@
 		const { gpx, error } = await readGpx(file);
 		if (!gpx) return (bikeError = error ?? '');
 		const r = fromText(gpx.text);
-		if (!r.course) return (bikeError = `Couldn't use ${file.name}. ${r.error}`);
+		if (!r.course) return (bikeError = m.new_err_file({ file: file.name, error: r.error ?? '' }));
 		bikeFile = gpx;
 		bikeCourse = r.course;
 		bikeLoops = null;
@@ -121,13 +123,13 @@
 		const { gpx, error } = await readGpx(file);
 		if (!gpx) return (runError = error ?? '');
 		const r = fromText(gpx.text);
-		if (!r.course) return (runError = `Couldn't use ${file.name}. ${r.error}`);
+		if (!r.course) return (runError = m.new_err_file({ file: file.name, error: r.error ?? '' }));
 		runFile = gpx;
 		runCourse = r.course;
 	}
 
 	function addAid(atM: number) {
-		const next: AidStation[] = [...aid, { atM, label: 'Aid station', source: 'user' }];
+		const next: AidStation[] = [...aid, { atM, label: m.aid_default_label(), source: 'user' }];
 		aid = next.sort((a, b) => a.atM - b.atM);
 	}
 
@@ -220,40 +222,41 @@
 	const addedCount = $derived(aid.length - foundCount);
 	const foundText = $derived(
 		(foundCount === 0
-			? 'No aid stations found on the course'
-			: `${foundCount} aid station${foundCount === 1 ? '' : 's'} found on the course`) +
-			(addedCount > 0 ? ` + ${addedCount} added by you` : '')
+			? m.new_aid_none_found()
+			: foundCount === 1
+				? m.new_aid_found_one()
+				: m.new_aid_found({ n: foundCount })) +
+			(addedCount > 0 ? ` ${m.new_aid_added({ n: addedCount })}` : '')
 	);
 
 	const std = $derived(distanceType === 'custom' ? null : raceDistances({ ...raceDetails() }));
 </script>
 
-<svelte:head><title>Your course · Pacecard</title></svelte:head>
+<svelte:head><title>{m.new_course_title()} · Pacecard</title></svelte:head>
 
 <AppShell>
-	<AppHeader label="Step 1 of 2" />
+	<AppHeader label={m.new_step({ n: 1 })} />
 
 	<div class="px-6 pt-3" data-ready={loaded}>
 		<h1 class="m-0 num text-[44px] leading-[0.95] font-extrabold tracking-tight uppercase">
-			Your course
+			{m.new_course_title()}
 		</h1>
 		<p class="mt-2.5 text-sm leading-[1.45] text-muted">
-			Drop the GPX files from the race website. We read the climbs, the descents and where you can
-			eat.
+			{m.new_course_intro()}
 		</p>
 	</div>
 
 	<div class="flex flex-col gap-1.5 px-6 pt-4">
-		<label for="race" class="text-xs font-semibold text-muted">Race</label>
+		<label for="race" class="text-xs font-semibold text-muted">{m.race_name()}</label>
 		<input
 			id="race"
 			bind:value={name}
-			placeholder="e.g. IRONMAN 70.3 Rapperswil-Jona"
+			placeholder={m.new_race_placeholder()}
 			autocomplete="off"
 			class="box-border h-12 rounded-xl border border-[#DCDCD5] bg-white px-3.5 text-[15px] font-semibold"
 		/>
 
-		<div role="group" aria-label="Distance" class="mt-1.5 flex flex-wrap gap-1.5">
+		<div role="group" aria-label={m.new_distance()} class="mt-1.5 flex flex-wrap gap-1.5">
 			{#each TYPES as t (t.value)}
 				<button
 					type="button"
@@ -269,17 +272,18 @@
 		</div>
 		{#if std}
 			<p class="text-xs text-muted">
-				Swim {formatMeters(std.swimM)} m · bike {formatKm(std.bikeM, 0)} km · run {formatKm(
-					std.runM,
-					1
-				)} km
+				{m.new_std_distances({
+					swim: formatMeters(std.swimM),
+					bike: formatKm(std.bikeM, 0),
+					run: formatKm(std.runM, 1)
+				})}
 			</p>
 		{/if}
 
 		{#if distanceType === 'custom'}
 			<div class="grid grid-cols-3 gap-2">
 				<div class="flex flex-col gap-1">
-					<label for="c-swim" class="text-xs font-semibold text-muted">Swim (m)</label>
+					<label for="c-swim" class="text-xs font-semibold text-muted">{m.new_swim_m()}</label>
 					<input
 						id="c-swim"
 						bind:value={customSwim}
@@ -289,7 +293,7 @@
 					/>
 				</div>
 				<div class="flex flex-col gap-1">
-					<label for="c-bike" class="text-xs font-semibold text-muted">Bike (km)</label>
+					<label for="c-bike" class="text-xs font-semibold text-muted">{m.new_bike_km()}</label>
 					<input
 						id="c-bike"
 						bind:value={customBike}
@@ -299,7 +303,7 @@
 					/>
 				</div>
 				<div class="flex flex-col gap-1">
-					<label for="c-run" class="text-xs font-semibold text-muted">Run (km)</label>
+					<label for="c-run" class="text-xs font-semibold text-muted">{m.new_run_km()}</label>
 					<input
 						id="c-run"
 						bind:value={customRun}
@@ -311,14 +315,14 @@
 			</div>
 			{#if !distancesOk && (customSwim || customBike || customRun)}
 				<p class="text-xs font-medium text-[#B42318]">
-					Use swim 100–10,000 m, bike 5–400 km and run 1–100 km.
+					{m.new_custom_range()}
 				</p>
 			{/if}
 		{/if}
 
 		<div class="mt-1.5 grid grid-cols-[1fr_auto] gap-2">
 			<div class="flex flex-col gap-1">
-				<label for="date" class="text-xs font-semibold text-muted">Date</label>
+				<label for="date" class="text-xs font-semibold text-muted">{m.race_date()}</label>
 				<input
 					id="date"
 					type="date"
@@ -327,7 +331,7 @@
 				/>
 			</div>
 			<div class="flex flex-col gap-1">
-				<label for="start" class="text-xs font-semibold text-muted">Start time</label>
+				<label for="start" class="text-xs font-semibold text-muted">{m.race_start_time()}</label>
 				<input
 					id="start"
 					type="time"
@@ -343,7 +347,7 @@
 			<CourseCard course={bikeCourse} aidStations={aid} onAddAid={addAid} />
 			<div class="px-1 text-xs text-muted" data-testid="loops-control">
 				{#if loopsOpen}
-					<div role="group" aria-label="Loops" class="flex flex-wrap items-center gap-1.5">
+					<div role="group" aria-label={m.new_loops()} class="flex flex-wrap items-center gap-1.5">
 						<button
 							type="button"
 							aria-pressed={bikeLoops === null}
@@ -352,13 +356,13 @@
 								? 'bg-ink text-white'
 								: 'border border-[#DCDCD5] bg-white text-ink'}"
 						>
-							Auto ({autoLoops})
+							{m.new_loops_auto({ n: autoLoops })}
 						</button>
 						{#each Array.from({ length: MAX_LOOPS }, (_, i) => i + 1) as n (n)}
 							<button
 								type="button"
 								aria-pressed={bikeLoops === n}
-								aria-label="{n} {n === 1 ? 'loop' : 'loops'}"
+								aria-label={n === 1 ? m.new_loop_one() : m.new_loops_n({ n })}
 								onclick={() => setLoops(n)}
 								class="min-h-11 min-w-11 rounded-full px-3 text-xs font-semibold {bikeLoops === n
 									? 'bg-ink text-white'
@@ -369,17 +373,18 @@
 						{/each}
 					</div>
 				{:else}
-					Loops: {bikeLoops === null ? `auto (${autoLoops})` : bikeLoops} ·
+					{m.new_loops_label()}:
+					{bikeLoops === null ? m.new_loops_auto_lower({ n: autoLoops }) : bikeLoops} ·
 					<button
 						type="button"
 						onclick={() => (loopsOpen = true)}
 						class="min-h-11 px-1 text-xs font-semibold text-ink underline"
 					>
-						change
+						{m.new_change()}
 					</button>
 				{/if}
 			</div>
-			{#each bikeCourse.warnings as w (w)}
+			{#each courseWarnings(bikeCourse) as w (w)}
 				<p
 					role="status"
 					class="rounded-xl bg-[#FFF4D6] px-3 py-2 text-xs font-medium text-[#7A4B00]"
@@ -414,7 +419,7 @@
 				<div class="min-w-0 grow">
 					<div class="truncate text-sm font-semibold">{bikeFile.fileName}</div>
 					<div class="text-xs text-muted">
-						{foundText} · tap the elevation profile to add more
+						{foundText} · {m.new_tap_profile()}
 					</div>
 				</div>
 			</div>
@@ -424,10 +429,10 @@
 				onAdd={addAid}
 				onRemove={removeAid}
 			/>
-			<GpxDrop label="Replace bike course GPX" onFile={onBike}>Replace bike course</GpxDrop>
+			<GpxDrop label={m.new_replace_bike_label()} onFile={onBike}>{m.new_replace_bike()}</GpxDrop>
 		{:else}
-			<GpxDrop label="Bike course GPX file" onFile={onBike} big>
-				Add bike course (GPX) <span class="font-normal text-muted">· or drop the file here</span>
+			<GpxDrop label={m.new_bike_label()} onFile={onBike} big>
+				{m.new_add_bike()} <span class="font-normal text-muted">· {m.new_or_drop()}</span>
 			</GpxDrop>
 		{/if}
 
@@ -449,7 +454,10 @@
 				<div class="min-w-0 grow">
 					<div class="truncate text-sm font-semibold">{runFile.fileName}</div>
 					<div class="text-xs text-muted">
-						Run course · {formatKm(runCourse.distanceM)} km · {formatMeters(runCourse.gainM)} m climbing
+						{m.new_run_course_line({
+							km: formatKm(runCourse.distanceM),
+							gain: formatMeters(runCourse.gainM)
+						})}
 					</div>
 				</div>
 				<button
@@ -460,21 +468,21 @@
 					}}
 					class="min-h-11 rounded-lg px-2 text-xs font-semibold text-muted"
 				>
-					Remove
+					{m.new_remove()}
 				</button>
 			</div>
 		{:else}
-			<GpxDrop label="Run course GPX file (optional)" onFile={onRun}>
-				Add run course <span class="font-normal text-muted">(optional)</span>
+			<GpxDrop label={m.new_run_label()} onFile={onRun}>
+				{m.new_add_run()} <span class="font-normal text-muted">({m.new_optional()})</span>
 			</GpxDrop>
 		{/if}
 		{#if runCourse}
-			{#each runCourse.warnings as w (w)}
+			{#each courseWarnings(runCourse) as w (w)}
 				<p
 					role="status"
 					class="rounded-xl bg-[#FFF4D6] px-3 py-2 text-xs font-medium text-[#7A4B00]"
 				>
-					Run course: {w}
+					{m.new_run_course_warning({ w })}
 				</p>
 			{/each}
 		{/if}
@@ -486,10 +494,10 @@
 	</div>
 
 	<div class="mt-auto px-6 pt-4 pb-7">
-		<Cta arrow disabled={!canContinue} onclick={next}>Continue</Cta>
+		<Cta arrow disabled={!canContinue} onclick={next}>{m.new_continue()}</Cta>
 		{#if !canContinue}
 			<p class="mt-2 text-center text-xs text-muted">
-				{bikeCourse ? 'Pick the race date to continue.' : 'Add your bike course to continue.'}
+				{bikeCourse ? m.new_need_date() : m.new_need_bike()}
 			</p>
 		{/if}
 		{#if hasSaved || bikeFile}
@@ -498,7 +506,7 @@
 				onclick={startOver}
 				class="mx-auto mt-2 flex min-h-11 items-center px-3 text-xs font-semibold text-muted underline"
 			>
-				Start over
+				{m.new_start_over()}
 			</button>
 		{/if}
 	</div>

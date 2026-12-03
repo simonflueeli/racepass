@@ -4,6 +4,11 @@ import { handleCaught, logEvent } from '#lib/error-log.ts';
 import { getEnv } from '#lib/server/bindings.ts';
 import { getAuth } from '#lib/server/auth.ts';
 import { isDevToolsEnabled, missingAuthConfig } from '#lib/server/devtools.ts';
+import { getRequestEvent } from '$app/server';
+import { LOCALE_COOKIE, isLocale, resolveLocale, setAmbientLocale } from '#lib/i18n/index.ts';
+
+// Messages and formatters rendered during a request use that request's locale.
+setAmbientLocale(() => getRequestEvent().locals.locale);
 
 let configChecked = false;
 
@@ -26,6 +31,7 @@ function checkConfigOnce() {
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.user = null;
 	event.locals.session = null;
+	event.locals.locale = 'en';
 	checkConfigOnce();
 
 	// Skip the lookup when there is no database (prerender) or no cookie at all.
@@ -33,12 +39,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 		try {
 			const result = await getAuth(event).api.getSession({ headers: event.request.headers });
 			if (result) {
-				const u = result.user as typeof result.user & { isAdmin?: boolean };
+				const u = result.user as typeof result.user & { isAdmin?: boolean; locale?: string | null };
 				event.locals.user = {
 					id: u.id,
 					email: u.email,
 					name: u.name,
-					isAdmin: Boolean(u.isAdmin)
+					isAdmin: Boolean(u.isAdmin),
+					locale: isLocale(u.locale) ? u.locale : null
 				};
 				event.locals.session = { id: result.session.id, expiresAt: result.session.expiresAt };
 			}
@@ -46,7 +53,16 @@ export const handle: Handle = async ({ event, resolve }) => {
 			logEvent('error', 'session_lookup_failed', {}, e);
 		}
 	}
-	const response = await resolve(event);
+	event.locals.locale = resolveLocale({
+		pathname: event.url.pathname,
+		userLocale: event.locals.user?.locale,
+		cookie: event.cookies.get(LOCALE_COOKIE),
+		acceptLanguage: event.request.headers.get('accept-language')
+	});
+	const response = await resolve(event, {
+		// Read at the end of rendering: the cheer page switches to the athlete's locale in its load.
+		transformPageChunk: ({ html }) => html.replace('%pc.lang%', event.locals.locale)
+	});
 	applySecurityHeaders(response.headers);
 	// Public cheer links (pages, .ics and their 404s) are never indexed; errors are never cached.
 	if (event.url.pathname.startsWith('/c/')) {

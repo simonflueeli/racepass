@@ -1,10 +1,14 @@
 /**
  * Pure plan → export content helpers, shared by the sticker sheet, plan PDF, lock screen and the
  * preview on the export page. Input is the server-computed full plan; nothing here computes a plan.
+ * Text is in the current locale (`#lib/i18n`); engine texts are translated from their keys, with the
+ * English parsing kept for plans stored before engine 1.3.1.
  */
 import type { BikeSectionPlan, FuelItem, RacePlan } from '#lib/engine-client.ts';
 import type { FullPlanData } from '#lib/server/plans.ts';
-import { formatHM } from '#lib/format.ts';
+import { formatHM, formatPlain } from '#lib/format.ts';
+import { currentLocale, m } from '#lib/i18n/index.ts';
+import { bikeCuePart, fuelWhat } from '#lib/i18n/engine-text.ts';
 import { slugify } from './draw.ts';
 
 export type ExportPlan = Pick<
@@ -24,8 +28,8 @@ export function exportFilename(race: { name: string }, kind: ExportKind): string
 
 export const km = (m: number) => Math.round(m / 1000);
 
-/** One decimal, trailing ".0" dropped ("21.1", "90"). */
-export const km1 = (m: number) => String(Math.round(m / 100) / 10);
+/** One decimal, trailing ".0" dropped ("21.1", "90" / "21,1"). */
+export const km1 = (meters: number) => formatPlain(Math.round(meters / 100) / 10, 1);
 
 export const hasPower = (p: RacePlan) => p.bike.avgW !== null;
 
@@ -37,7 +41,7 @@ export interface CellValue {
 
 /** Big number in a sticker cell: "215", "≤255", "SPIN", or a speed in km/h without power. */
 export function cellValue(s: BikeSectionPlan): CellValue {
-	if (s.mode === 'spin') return { text: 'SPIN', accent: false };
+	if (s.mode === 'spin') return { text: m.export_spin(), accent: false };
 	if (s.mode === 'cap' && s.capW !== null) return { text: `≤${Math.round(s.capW)}`, accent: true };
 	if (s.targetW !== null) return { text: String(Math.round(s.targetW)), accent: false };
 	return { text: String(Math.round(s.speedKmh)), accent: s.mode === 'cap' || s.kind === 'climb' };
@@ -49,6 +53,22 @@ export function cellValue(s: BikeSectionPlan): CellValue {
  * boilerplate the plan screens show in full.
  */
 export function shortCue(s: BikeSectionPlan): string {
+	if (s.cueParts?.length) {
+		const aidPart = s.cueParts.find((p) => p.key === 'aidAt');
+		if (aidPart) {
+			const label = String(aidPart.params?.label ?? '').replace(/^Aid station/i, m.export_aid());
+			return m.export_aid_km({ label, km: Number(aidPart.params?.km ?? 0) });
+		}
+		const main = s.cueParts.find(
+			(p) => !['loopRepeat', 'easyGear', 'noPowerHold', 'headwind'].includes(p.key)
+		);
+		const text = main ? bikeCuePart(main) : null;
+		if (text !== null) return text.split(/[,.]/)[0].trim();
+		if (main === undefined && s.cueParts.every((p) => bikeCuePart(p) !== null)) {
+			// Only boilerplate (e.g. "Easy gear, breathe steady"): its first clause.
+			return (bikeCuePart(s.cueParts[s.cueParts.length - 1]) ?? '').split(/[,.]/)[0].trim();
+		}
+	}
 	const aid = /Aid station (\d+) at km (\d+)/.exec(s.cue);
 	if (aid) return `Aid ${aid[1]} km ${aid[2]}`;
 	const core = s.cue
@@ -117,7 +137,7 @@ export function bikeSticker(d: ExportPlan): BikeSticker {
 		headline: power
 			? { value: String(Math.round(d.plan.bike.avgW ?? 0)), unit: 'W' }
 			: { value: String(Math.round(d.plan.bike.avgKmh)), unit: 'km/h' },
-		carbsLine: `${Math.round(d.plan.fuel.carbsGPerH)} g carbs / h`
+		carbsLine: m.export_carbs_line({ g: Math.round(d.plan.fuel.carbsGPerH) })
 	};
 }
 
@@ -129,14 +149,17 @@ export interface FuelChip {
 
 /** "Cola from here to the finish" → km "17+", "Cola"; "Aid station 1: …" → "Aid 1: …". */
 export function fuelChip(item: FuelItem): FuelChip {
-	let text = item.what.replace(/^Aid station/i, 'Aid');
 	let k = String(km(item.atM ?? 0));
-	const from = /^(.*?)\s+from here\b/i.exec(text);
+	if (item.whatKey?.key === 'colaToFinish') {
+		return { km: m.export_km_caps({ km: `${k}+` }), text: m.export_cola(), aid: item.aidStation };
+	}
+	let text = fuelWhat(item).replace(/^Aid station/i, m.export_aid());
+	const from = item.whatKey ? null : /^(.*?)\s+from here\b/i.exec(text);
 	if (from) {
 		text = from[1];
 		k += '+';
 	}
-	return { km: `KM ${k}`, text, aid: item.aidStation };
+	return { km: m.export_km_caps({ km: k }), text, aid: item.aidStation };
 }
 
 export function fuelChips(items: FuelItem[], leg: 'bike' | 'run'): FuelChip[] {
@@ -177,8 +200,8 @@ export function clockAt(startTime: string, raceS: number): string {
 /** Lock-screen row "80 g carbs / h · aid km 40, 85". */
 export function bikeFuelLine(d: ExportPlan): string {
 	const aids = d.course.aidStations.map((a) => km(a.atM));
-	const base = `${Math.round(d.plan.fuel.carbsGPerH)} g carbs / h`;
-	return aids.length ? `${base} · aid km ${aids.join(', ')}` : base;
+	const base = m.export_carbs_line({ g: Math.round(d.plan.fuel.carbsGPerH) });
+	return aids.length ? `${base} · ${m.export_aid_km_list({ list: aids.join(', ') })}` : base;
 }
 
 /** Lock-screen row "gel km 6 · caffeine gel km 12 · cola from km 17". */
@@ -187,17 +210,23 @@ export function runFuelLine(d: ExportPlan): string {
 		.filter((i) => i.leg === 'run' && (i.carbsG > 0 || i.caffeineMg > 0))
 		.sort((a, b) => a.atS - b.atS)
 		.map((i) => {
-			const from = /^(.*?)\s+from here\b/i.exec(i.what);
-			const what = (from ? from[1] : i.what).toLowerCase();
-			return from ? `${what} from km ${km(i.atM ?? 0)}` : `${what} km ${km(i.atM ?? 0)}`;
+			const at = km(i.atM ?? 0);
+			if (i.whatKey?.key === 'colaToFinish') return m.export_cola_from_km({ km: at });
+			const text = fuelWhat(i);
+			const from = i.whatKey ? null : /^(.*?)\s+from here\b/i.exec(text);
+			// English writes these in lower case ("gel km 6"); German nouns keep their capital.
+			const lower = (s: string) => (currentLocale() === 'en' ? s.toLowerCase() : s);
+			return from
+				? m.export_from_km({ what: lower(from[1]), km: at })
+				: m.export_what_km({ what: lower(text), km: at });
 		});
-	return parts.length ? parts.join(' · ') : 'water at every aid station';
+	return parts.length ? parts.join(' · ') : m.export_water_every_aid();
 }
 
 /** Lock-screen bike subtitle: "209 W · climbs ≤255" or "34 km/h average". */
 export function bikeSubtitle(p: RacePlan): string {
-	if (!hasPower(p)) return `${Math.round(p.bike.avgKmh)} km/h average`;
+	if (!hasPower(p)) return m.export_kmh_average({ kmh: Math.round(p.bike.avgKmh) });
 	const cap = maxCap(p);
 	const avg = `${Math.round(p.bike.avgW ?? 0)} W`;
-	return cap !== null ? `${avg} · climbs ≤${cap}` : avg;
+	return cap !== null ? `${avg} · ${m.export_climbs_cap({ w: cap })}` : avg;
 }

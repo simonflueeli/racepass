@@ -6,6 +6,7 @@
 import { formatDate, formatPace } from '#lib/format.ts';
 import { Builder, COLORS, n, type Measure, type Page } from './draw.ts';
 import { bikeFuelLine, bikeSubtitle, legTimes, runFuelLine, type ExportPlan } from './data.ts';
+import { m } from '#lib/i18n/index.ts';
 
 export const LOCK_SCREEN = { width: 1179, height: 2556 } as const;
 
@@ -113,8 +114,8 @@ export function layoutLockScreen(d: ExportPlan, measure: Measure): Page {
 	y += u(70 + extra * 14);
 
 	const rows: [string, string][] = [
-		['Bike fuel', bikeFuelLine(d)],
-		['Run fuel', runFuelLine(d)]
+		[m.lock_bike_fuel(), bikeFuelLine(d)],
+		[m.lock_run_fuel(), runFuelLine(d)]
 	];
 	for (const [label, value] of rows) {
 		b.line(x, y, x + inner, y, '#262B33', u(1));

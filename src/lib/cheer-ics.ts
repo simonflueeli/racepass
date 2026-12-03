@@ -6,10 +6,17 @@
  * embed a VTIMEZONE block: Apple Calendar, Google Calendar and Outlook all resolve IANA TZIDs, and
  * an embedded block would need DST rules we do not ship. `X-WR-TIMEZONE` is added for Google.
  * Without a timezone, times are FLOATING local times (no TZID, no "Z").
+ * Text is in the current locale (`#lib/i18n`; the route wraps the call in the athlete's locale).
  */
+import type { CheerSpot } from '#lib/engine/types.ts';
+import { m } from '#lib/i18n/index.ts';
+import { cheerLabel, cheerNote } from '#lib/i18n/engine-text.ts';
+
 export interface IcsSpot {
 	label: string;
 	note: string;
+	labelKey?: CheerSpot['labelKey'];
+	noteKey?: CheerSpot['noteKey'];
 	/** Local clock time "HH:MM". */
 	clockTime: string;
 }
@@ -69,9 +76,9 @@ const floating = (d: Date) =>
 	`${d.getUTCFullYear()}${p2(d.getUTCMonth() + 1)}${p2(d.getUTCDate())}T${p2(d.getUTCHours())}${p2(d.getUTCMinutes())}00`;
 
 export function buildCheerIcs(i: IcsInput): string {
-	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(i.date);
-	if (!m) throw new Error('A race date is required for a calendar file');
-	const base = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+	const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(i.date);
+	if (!d) throw new Error('A race date is required for a calendar file');
+	const base = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]));
 	const dur = (i.durationMin ?? 15) * 60_000;
 	const dtstamp = stamp(i.now ?? new Date());
 	const tz = i.timezone && /^[A-Za-z0-9_+\-/]+$/.test(i.timezone) ? i.timezone : null;
@@ -84,7 +91,7 @@ export function buildCheerIcs(i: IcsInput): string {
 		'PRODID:-//Pacecard//Cheer link//EN',
 		'CALSCALE:GREGORIAN',
 		'METHOD:PUBLISH',
-		`X-WR-CALNAME:${escapeIcsText(`Cheer for ${i.displayName} · ${i.raceName}`)}`
+		`X-WR-CALNAME:${escapeIcsText(m.cheer_ics_calname({ name: i.displayName, race: i.raceName }))}`
 	];
 	if (tz) lines.push(`X-WR-TIMEZONE:${tz}`);
 	let dayOffset = 0;
@@ -103,8 +110,8 @@ export function buildCheerIcs(i: IcsInput): string {
 			`DTSTAMP:${dtstamp}`,
 			dtProp('DTSTART', start),
 			dtProp('DTEND', end),
-			`SUMMARY:${escapeIcsText(`Cheer for ${i.displayName}: ${s.label}`)}`,
-			`DESCRIPTION:${escapeIcsText(`${s.note}. ${i.raceName}. Planned time from ${i.displayName}'s race plan, not live tracking.`)}`,
+			`SUMMARY:${escapeIcsText(m.cheer_ics_summary({ name: i.displayName, spot: cheerLabel(s) }))}`,
+			`DESCRIPTION:${escapeIcsText(m.cheer_ics_description({ note: cheerNote(s), race: i.raceName, name: i.displayName }))}`,
 			'END:VEVENT'
 		);
 	});

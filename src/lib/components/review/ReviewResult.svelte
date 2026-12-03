@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type {
@@ -13,11 +14,19 @@
 	import {
 		formatDelta,
 		formatLeg,
-		LEG_LABEL,
+		legLabel,
 		nextPlanLine,
 		suggestionText
 	} from '#lib/review/format.ts';
 	import { loadProfile, saveProfile } from '#lib/draft/store.ts';
+	import {
+		calibrationNotes,
+		calibrationReason,
+		reviewDetails,
+		reviewHeadline,
+		runBlockLabel,
+		sectionLabel
+	} from '#lib/i18n/engine-text.ts';
 
 	let {
 		raceId,
@@ -55,8 +64,9 @@
 	const kmPaces = $derived(result.actual.run.kmPaces);
 	const plannedPaces = $derived(
 		kmPaces.map((_, i) => {
-			const m = (i + 0.5) * 1000;
-			const b = plan.run.blocks.find((x) => m >= x.startM && m < x.endM) ?? plan.run.blocks.at(-1);
+			const atM = (i + 0.5) * 1000;
+			const b =
+				plan.run.blocks.find((x) => atM >= x.startM && atM < x.endM) ?? plan.run.blocks.at(-1);
 			return b?.paceSPerKm ?? plan.run.avgPaceSPerKm;
 		})
 	);
@@ -122,10 +132,10 @@
 				updatedAt: Date.now()
 			});
 			learned = body.racesCount;
-			calMessage = 'Saved to your profile. Your next plan starts from these numbers.';
+			calMessage = m.rr_cal_saved();
 			await invalidateAll();
 		} catch {
-			calError = 'Could not update your profile. Try again.';
+			calError = m.rr_cal_error();
 		} finally {
 			calBusy = false;
 		}
@@ -139,36 +149,36 @@
 		stomach: result.actual.fuel?.stomach ?? null
 	});
 	let fuelMessage = $state('');
-	const fuelQuestions = [
+	const fuelQuestions = $derived([
 		{
 			key: 'carbs',
-			q: 'Carbs: how much of the plan did you take in?',
+			q: m.rr_q_carbs(),
 			options: [
-				['all', 'All'],
-				['most', 'Most'],
-				['half', 'About half'],
-				['little', 'Little']
+				['all', m.rr_a_all()],
+				['most', m.rr_a_most()],
+				['half', m.rr_a_half()],
+				['little', m.rr_a_little()]
 			]
 		},
 		{
 			key: 'fluid',
-			q: 'Drinks compared with the plan?',
+			q: m.rr_q_fluid(),
 			options: [
-				['more', 'More'],
-				['planned', 'As planned'],
-				['less', 'Less']
+				['more', m.rr_a_more()],
+				['planned', m.rr_a_planned()],
+				['less', m.rr_a_less()]
 			]
 		},
 		{
 			key: 'stomach',
-			q: 'Any stomach trouble?',
+			q: m.rr_q_stomach(),
 			options: [
-				['none', 'None'],
-				['mild', 'Mild'],
-				['bad', 'Bad']
+				['none', m.rr_a_none()],
+				['mild', m.rr_a_mild()],
+				['bad', m.rr_a_bad()]
 			]
 		}
-	] as const;
+	] as const);
 
 	async function saveFuel() {
 		fuelMessage = '';
@@ -177,12 +187,19 @@
 			headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ fuel })
 		});
-		fuelMessage = res.ok ? 'Thanks, saved.' : 'Could not save your answers.';
+		fuelMessage = res.ok ? m.rr_fuel_saved() : m.rr_fuel_error();
 		if (res.ok) await invalidateAll();
 	}
 
 	// ---- Kept files ----
-	const SPORT_LABEL = { swim: 'Swim', bike: 'Bike', run: 'Run', multi: 'Triathlon' } as const;
+	const sportLabel = (s: 'swim' | 'bike' | 'run' | 'multi') =>
+		s === 'swim'
+			? m.leg_swim()
+			: s === 'bike'
+				? m.leg_bike()
+				: s === 'run'
+					? m.leg_run()
+					: 'Triathlon';
 	async function removeFile(slot: number) {
 		await fetch(`/api/races/${raceId}/review/file?slot=${slot}`, { method: 'DELETE' });
 		await invalidateAll();
@@ -196,7 +213,7 @@
 </script>
 
 <!-- Summary -->
-<section class="px-6 pt-1.5 lg:px-8" aria-label="Result">
+<section class="px-6 pt-1.5 lg:px-8" aria-label={m.rr_result()}>
 	<div class="text-[13px] font-semibold text-muted">{raceName}</div>
 	{#if review.actualS !== null}
 		<div
@@ -207,15 +224,20 @@
 		</div>
 		<p class="mt-2 text-[13px]" data-testid="actual-delta">
 			{#if review.deltaS !== null && Math.abs(review.deltaS) >= 1}
-				<b>{formatLeg(Math.abs(review.deltaS))} {review.deltaS > 0 ? 'slower' : 'faster'}</b>
+				<b>
+					{review.deltaS > 0
+						? m.rr_slower({ d: formatLeg(Math.abs(review.deltaS)) })
+						: m.rr_faster({ d: formatLeg(Math.abs(review.deltaS)) })}
+				</b>
+				<span class="text-muted">{m.rr_than_plan({ plan: formatDuration(review.plannedS) })}</span>
 			{:else}
-				<b>Right on plan</b>
+				<b>{m.rr_on_plan()}</b>
+				<span class="text-muted">{m.rr_vs_plan({ plan: formatDuration(review.plannedS) })}</span>
 			{/if}
-			<span class="text-muted">than your plan of {formatDuration(review.plannedS)}</span>
 		</p>
 	{:else}
 		<p class="mt-2 text-sm text-muted">
-			Plan {formatDuration(review.plannedS)}. Add every split to see your total.
+			{m.rr_add_every({ plan: formatDuration(review.plannedS) })}
 		</p>
 	{/if}
 </section>
@@ -225,19 +247,17 @@
 		<!-- Legs -->
 		<section
 			class="{card} px-4 pt-1.5 pb-2"
-			aria-label="Plan vs actual per leg"
+			aria-label={m.rr_legs_aria()}
 			data-testid="review-legs"
 		>
 			<div class="{row} min-h-[30px] border-t-0 text-[11px] font-semibold text-muted">
-				<span></span><span class="text-right">Plan</span><span class="text-right">Actual</span><span
-					class="text-right"
-				>
-					Δ
-				</span>
+				<span></span><span class="text-right">{m.rr_plan()}</span><span class="text-right">
+					{m.rr_actual()}
+				</span><span class="text-right"> Δ </span>
 			</div>
 			{#each review.legs as l (l.leg)}
 				<div class={row} data-testid="leg-{l.leg}">
-					<span class="font-semibold {legColor[l.leg]}">{LEG_LABEL[l.leg]}</span>
+					<span class="font-semibold {legColor[l.leg]}">{legLabel(l.leg)}</span>
 					<span class={v}>{formatLeg(l.plannedS)}</span>
 					<span class={v}>{formatLeg(l.actualS)}</span>
 					<span class="text-right num text-[15px] font-extrabold {deltaColor(l.deltaS)}">
@@ -247,11 +267,11 @@
 			{/each}
 			{#if result.actual.hr.bike || result.actual.hr.run || result.actual.hr.swim}
 				<p class="border-t border-line-soft pt-2 text-xs text-muted">
-					Avg heart rate:
+					{m.rr_avg_hr()}
 					{[
-						result.actual.hr.swim && `swim ${result.actual.hr.swim}`,
-						result.actual.hr.bike && `bike ${result.actual.hr.bike}`,
-						result.actual.hr.run && `run ${result.actual.hr.run}`
+						result.actual.hr.swim && `${m.leg_swim()} ${result.actual.hr.swim}`,
+						result.actual.hr.bike && `${m.leg_bike()} ${result.actual.hr.bike}`,
+						result.actual.hr.run && `${m.leg_run()} ${result.actual.hr.run}`
 					]
 						.filter(Boolean)
 						.join(' · ')} bpm
@@ -260,12 +280,14 @@
 		</section>
 
 		{#if climbs.length}
-			<section class="{card} p-4" aria-label="Bike power on the climbs" data-testid="review-climbs">
-				<span class="{tag} text-accent-dark">Bike power on the climbs</span>
+			<section class="{card} p-4" aria-label={m.rr_climbs()} data-testid="review-climbs">
+				<span class="{tag} text-accent-dark">{m.rr_climbs()}</span>
 				<div class="mt-3 grid grid-cols-2 gap-3">
 					{#each climbs as c (c.sectionIndex)}
 						<div>
-							<div class="mb-1.5 text-xs text-muted">{c.label} · loop {c.loop}</div>
+							<div class="mb-1.5 text-xs text-muted">
+								{sectionLabel(c)} · {m.rr_loop_lower({ n: c.loop })}
+							</div>
 							<div class="flex h-[70px] items-end gap-1.5" aria-hidden="true">
 								<div
 									class="w-[34px] rounded-t-md bg-[#E6E6E0]"
@@ -278,33 +300,33 @@
 							</div>
 							<div class="mt-1.5 text-xs">
 								<span class="num text-[17px] font-extrabold">{c.actualW} W</span>
-								<span class="text-muted">vs cap {c.capW}</span>
+								<span class="text-muted">{m.rr_vs_cap({ w: c.capW ?? 0 })}</span>
 							</div>
 						</div>
 					{/each}
 				</div>
 				<div class="mt-2.5 flex gap-3.5 text-[11px] text-muted">
 					<span class="flex items-center gap-1.5">
-						<span class="h-2.5 w-2.5 rounded-sm bg-[#E6E6E0]"></span>Plan
+						<span class="h-2.5 w-2.5 rounded-sm bg-[#E6E6E0]"></span>{m.rr_plan()}
 					</span>
 					<span class="flex items-center gap-1.5">
-						<span class="h-2.5 w-2.5 rounded-sm bg-accent"></span>Actual
+						<span class="h-2.5 w-2.5 rounded-sm bg-accent"></span>{m.rr_actual()}
 					</span>
 				</div>
 			</section>
 		{/if}
 
 		{#if hasSections}
-			<section class="{card} p-4" aria-label="Bike sections" data-testid="review-sections">
-				<span class="{tag} text-accent-dark">Bike sections</span>
+			<section class="{card} p-4" aria-label={m.rr_sections()} data-testid="review-sections">
+				<span class="{tag} text-accent-dark">{m.rr_sections()}</span>
 				<div class="mt-2 overflow-x-auto">
 					<table class="w-full min-w-[300px] text-[13px]">
 						<thead>
 							<tr class="text-[11px] text-muted">
-								<th class="py-1 text-left font-semibold">Section</th>
-								<th class="py-1 text-right font-semibold">Plan W</th>
-								<th class="py-1 text-right font-semibold">Actual W</th>
-								<th class="py-1 text-right font-semibold">Time</th>
+								<th class="py-1 text-left font-semibold">{m.desktop_th_section()}</th>
+								<th class="py-1 text-right font-semibold">{m.rr_plan_w()}</th>
+								<th class="py-1 text-right font-semibold">{m.rr_actual_w()}</th>
+								<th class="py-1 text-right font-semibold">{m.pdf_th_time()}</th>
 								<th class="py-1 text-right font-semibold">Δ</th>
 							</tr>
 						</thead>
@@ -312,9 +334,9 @@
 							{#each review.bikeSections as s (s.sectionIndex)}
 								<tr class="border-t border-line-soft" data-testid="section-row">
 									<td class="py-2 pr-2">
-										<span class="font-semibold">{s.label}</span>
+										<span class="font-semibold">{sectionLabel(s)}</span>
 										<span class="block text-[11px] text-muted">
-											Loop {s.loop} · {formatKm(
+											{m.plan_loop({ n: s.loop })} · {formatKm(
 												plan.bike.sections.find((x) => x.sectionIndex === s.sectionIndex)?.startM ??
 													0,
 												0
@@ -326,7 +348,7 @@
 										</span>
 									</td>
 									<td class="py-2 text-right num text-[15px] font-extrabold">
-										{s.plannedW ?? (s.kind === 'descent' ? 'spin' : '–')}
+										{s.plannedW ?? (s.kind === 'descent' ? m.plan_spin() : '–')}
 									</td>
 									<td
 										class="py-2 text-right num text-[15px] font-extrabold {s.overCap !== null &&
@@ -349,8 +371,12 @@
 				</div>
 				{#if result.actual.bike.avgW}
 					<p class="mt-2 text-xs text-muted">
-						Ridden: avg {result.actual.bike.avgW} W, NP {result.actual.bike.npW} W · planned avg {plan
-							.bike.avgW} W, NP {plan.bike.npW} W
+						{m.rr_ridden({
+							avg: result.actual.bike.avgW,
+							np: result.actual.bike.npW ?? '–',
+							pavg: plan.bike.avgW ?? '–',
+							pnp: plan.bike.npW ?? '–'
+						})}
 					</p>
 				{/if}
 			</section>
@@ -361,23 +387,23 @@
 		<!-- Verdict + calibration -->
 		<section
 			class="rounded-[20px] bg-ink p-4 text-white"
-			aria-label="For your next plan"
+			aria-label={m.rr_next_plan()}
 			data-testid="review-verdict"
 		>
-			<div class="{tag} text-accent-soft">For your next plan</div>
+			<div class="{tag} text-accent-soft">{m.rr_next_plan()}</div>
 			<p class="mt-2 text-[15px] leading-[1.45] font-semibold" data-testid="verdict-headline">
-				{review.headline}
+				{reviewHeadline(review)}
 			</p>
 			{#if review.details.length}
 				<ul class="mt-1.5 flex flex-col gap-1 text-sm leading-[1.45] text-[#D5D8DE]">
-					{#each review.details as d (d)}<li>{d}</li>{/each}
+					{#each reviewDetails(review) as d (d)}<li>{d}</li>{/each}
 				</ul>
 			{/if}
 			<p class="mt-2 text-sm leading-[1.45]">{nextPlanLine(suggestions)}</p>
 
 			{#if suggestions.length}
 				<fieldset class="mt-3 flex flex-col gap-1.5" data-testid="calibration">
-					<legend class="sr-only">Numbers for your next race</legend>
+					<legend class="sr-only">{m.rr_numbers_next()}</legend>
 					{#each suggestions as s (s.key)}
 						{@const t = suggestionText(s)}
 						<label class="flex min-h-11 items-start gap-3 rounded-xl bg-white/5 px-3 py-2 text-sm">
@@ -389,7 +415,7 @@
 							<span>
 								<span class="font-semibold">{t.label}</span>
 								<span class="ml-1 num text-[15px]">{t.from} → {t.to}</span>
-								<span class="block text-xs text-[#A3A8B3]">{s.reason}</span>
+								<span class="block text-xs text-[#A3A8B3]">{calibrationReason(s)}</span>
 							</span>
 						</label>
 					{/each}
@@ -400,12 +426,12 @@
 					disabled={calBusy || !suggestions.some((s) => chosen[s.key])}
 					class="mt-3 flex h-12 w-full items-center justify-center rounded-2xl bg-accent text-sm font-bold text-ink disabled:opacity-40"
 				>
-					Use these numbers for your next race
+					{m.rr_use_numbers()}
 				</button>
 			{/if}
 			{#if result.calibration.notes.length}
 				<ul class="mt-2 flex flex-col gap-1 text-xs text-[#A3A8B3]">
-					{#each result.calibration.notes as n (n)}<li>{n}</li>{/each}
+					{#each calibrationNotes(result.calibration) as n (n)}<li>{n}</li>{/each}
 				</ul>
 			{/if}
 			{#if calMessage}
@@ -420,19 +446,20 @@
 			{#if calError}<p role="alert" class="mt-2 text-sm text-[#FCA5A5]">{calError}</p>{/if}
 			<div class="mt-2.5 text-xs text-[#A3A8B3]" data-testid="learns-from">
 				{#if (learned ?? racesCount) > 0}
-					Your model now learns from {learned ?? racesCount}
-					{(learned ?? racesCount) === 1 ? 'race' : 'races'}.
+					{(learned ?? racesCount) === 1
+						? m.rr_learns_one()
+						: m.rr_learns_n({ n: learned ?? racesCount })}
 				{:else}
-					Nothing changes until you confirm.
+					{m.rr_nothing_changes()}
 				{/if}
 			</div>
 		</section>
 
 		{#if chart}
-			<section class="{card} p-4" aria-label="Run pace per km" data-testid="review-run">
+			<section class="{card} p-4" aria-label={m.rr_run_pace()} data-testid="review-run">
 				<div class="flex items-baseline justify-between">
-					<span class={tag}>Run pace per km</span>
-					<span class="text-[11px] text-muted">faster ↑</span>
+					<span class={tag}>{m.rr_run_pace()}</span>
+					<span class="text-[11px] text-muted">{m.rr_faster_up()}</span>
 				</div>
 				<svg
 					viewBox="0 0 {W} {H}"
@@ -440,8 +467,8 @@
 					preserveAspectRatio="none"
 					role="img"
 					aria-label={review.runFadeFromKm
-						? `Run pace per km, slowing from km ${review.runFadeFromKm}`
-						: 'Run pace per km against the plan'}
+						? m.rr_run_aria_fade({ km: review.runFadeFromKm })
+						: m.rr_run_aria()}
 				>
 					<g stroke="#EEEEE8" stroke-width="1"><path d="M0 12H{W}M0 28H{W}M0 44H{W}" /></g>
 					<polyline
@@ -464,18 +491,20 @@
 				</svg>
 				<div class="mt-1 flex justify-between text-[11px] text-muted">
 					<span>km 1</span>
-					{#if review.runFadeFromKm}<span>fade from km {review.runFadeFromKm}</span>{/if}
+					{#if review.runFadeFromKm}<span>{m.rr_fade_from({ km: review.runFadeFromKm })}</span>{/if}
 					<span>km {kmPaces.length}</span>
 				</div>
 				{#if review.runBlocks.some((b) => b.actualPaceSPerKm !== null)}
 					<div class="mt-3 grid grid-cols-3 gap-2" data-testid="run-blocks">
 						{#each review.runBlocks as b (b.index)}
 							<div class="rounded-xl bg-ground px-2.5 py-2">
-								<div class="text-[11px] font-semibold text-muted">{b.label}</div>
+								<div class="text-[11px] font-semibold text-muted">{runBlockLabel(b.label)}</div>
 								<div class="num text-[17px] font-extrabold">
 									{b.actualPaceSPerKm !== null ? formatPace(b.actualPaceSPerKm) : '–'}
 								</div>
-								<div class="text-[11px] text-muted">plan {formatPace(b.plannedPaceSPerKm)}</div>
+								<div class="text-[11px] text-muted">
+									{m.rr_plan_pace({ pace: formatPace(b.plannedPaceSPerKm) })}
+								</div>
 							</div>
 						{/each}
 					</div>
@@ -486,8 +515,9 @@
 		<!-- Fuel self-report -->
 		<section class="{card} p-4" aria-labelledby="fuel-q" data-testid="review-fuel">
 			<h2 id="fuel-q" class={tag}>
-				Fuel check <span class="font-medium tracking-normal text-muted normal-case">
-					· optional
+				{m.rr_fuel_check()}
+				<span class="font-medium tracking-normal text-muted normal-case">
+					· {m.new_optional()}
 				</span>
 			</h2>
 			{#each fuelQuestions as fq (fq.key)}
@@ -514,7 +544,7 @@
 				onclick={saveFuel}
 				class="mt-3 h-11 w-full rounded-2xl border border-ink text-sm font-bold"
 			>
-				Save answers
+				{m.rr_save_answers()}
 			</button>
 			{#if fuelMessage}<p role="status" class="mt-2 text-xs text-muted">{fuelMessage}</p>{/if}
 		</section>
@@ -522,21 +552,19 @@
 		{#if result.files.length}
 			<div class="px-1 text-xs text-muted" data-testid="kept-files">
 				<p>
-					{result.files.length === 1
-						? 'Original file kept in your account:'
-						: `${result.files.length} original files kept in your account:`}
+					{result.files.length === 1 ? m.rr_kept_one() : m.rr_kept_n({ n: result.files.length })}
 				</p>
 				<ul class="mt-1 flex flex-col gap-1">
 					{#each result.files as f (f.slot)}
 						<li data-testid="kept-file">
-							{f.sport ? `${SPORT_LABEL[f.sport]} · ` : ''}{f.fileName ?? `File ${f.slot}`}
+							{f.sport ? `${sportLabel(f.sport)} · ` : ''}{f.fileName ?? m.rr_file_n({ n: f.slot })}
 							({(f.bytes / 1024).toFixed(0)} KB) ·
 							<a
 								href="{resolve('/api/races/[id]/review/file', { id: raceId })}?slot={f.slot}"
 								class="font-semibold text-ink"
 								data-sveltekit-reload
 							>
-								Download
+								{m.export_download()}
 							</a>
 							·
 							<button
@@ -544,7 +572,7 @@
 								onclick={() => removeFile(f.slot)}
 								class="font-semibold text-ink underline"
 							>
-								Remove
+								{m.new_remove()}
 							</button>
 						</li>
 					{/each}

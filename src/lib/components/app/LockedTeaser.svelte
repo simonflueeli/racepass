@@ -1,6 +1,10 @@
+<script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
+</script>
+
 <!-- Decorative, blurred placeholder of the paid plan. Contains no real numbers. -->
-<section class="flex flex-col gap-2.5 px-4 pt-5" aria-label="Full plan, locked with Race Pass">
-	{#each [{ tag: 'Bike power by section', rows: ['Flat, settle in', 'Climb 1', 'Descent', 'Climb 2'] }, { tag: 'Fuel plan', rows: ['Before the start', 'Bike, every 20 min', 'Run, every aid station'] }] as card (card.tag)}
+<section class="flex flex-col gap-2.5 px-4 pt-5" aria-label={m.teaser_aria()}>
+	{#each [{ tag: m.teaser_bike(), rows: [m.teaser_flat(), m.teaser_climb( { n: 1 } ), m.teaser_descent(), m.teaser_climb( { n: 2 } )] }, { tag: m.race_fuel_plan(), rows: [m.teaser_before(), m.teaser_bike_every(), m.teaser_run_every()] }] as card (card.tag)}
 		<div class="relative overflow-hidden rounded-[20px] border border-line bg-card p-4">
 			<div class="pointer-events-none blur-[5px] select-none" aria-hidden="true">
 				<div class="text-[11px] font-bold tracking-[0.06em] text-accent-dark uppercase">

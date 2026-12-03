@@ -17,6 +17,7 @@ import { ensureRaceTimezone } from '../race-timezone.ts';
 import { aidStationsFor, profileKey, readCourse, type PlanInputs } from '../races.ts';
 import { unsubscribeUrl } from '../unsubscribe.ts';
 import { weatherEmailContent } from './email.ts';
+import { storedLocale } from '#lib/i18n/resolve.ts';
 import { fetchLocationforecast, locationKey, roundCoord } from './met.ts';
 import {
 	conditionsChanged,
@@ -401,7 +402,7 @@ async function maybeEmail(
 	const { db } = deps;
 	if (deps.emailsEnabled === false) return undefined;
 	const user = await db
-		.select({ email: t.user.email, weatherEmails: t.user.weatherEmails })
+		.select({ email: t.user.email, weatherEmails: t.user.weatherEmails, locale: t.user.locale })
 		.from(t.user)
 		.where(eq(t.user.id, race.userId))
 		.get();
@@ -459,7 +460,8 @@ async function maybeEmail(
 				delta,
 				paid: s.paid,
 				raceUrl,
-				unsubscribeUrl: await unsubscribeUrl(deps.origin, deps.secret, race.userId)
+				unsubscribeUrl: await unsubscribeUrl(deps.origin, deps.secret, race.userId),
+				locale: storedLocale(user.locale)
 			}),
 			raceUrl
 		);

@@ -10,7 +10,9 @@ import { createStripe } from '#lib/server/stripe.ts';
 
 const bodySchema = z.object({
 	kind: z.enum(['race_pass', 'season_pass']),
-	raceId: z.string().min(1).max(64).optional()
+	raceId: z.string().min(1).max(64).optional(),
+	/** Immediate delivery + loss of the 14-day withdrawal right, ticked on /pass. */
+	withdrawalWaiver: z.literal(true)
 });
 
 /** Starts a purchase. Amounts come from the Stripe Price ids in env, never from the client. */
@@ -23,7 +25,13 @@ export const POST: RequestHandler = async (event) => {
 		error(400, 'Invalid JSON');
 	}
 	const parsed = bodySchema.safeParse(body);
-	if (!parsed.success) error(400, 'Invalid checkout request');
+	if (!parsed.success) {
+		const missing = parsed.error.issues.some((i) => i.path[0] === 'withdrawalWaiver');
+		error(
+			400,
+			missing ? 'Please confirm the waiver of the withdrawal right' : 'Invalid checkout request'
+		);
+	}
 	const env = getEnv();
 	const result = await createCheckout({
 		db: getDb(),
@@ -33,7 +41,8 @@ export const POST: RequestHandler = async (event) => {
 		env,
 		origin: event.url.origin,
 		isDev: dev,
-		stripe: createStripe(env)
+		stripe: createStripe(env),
+		withdrawalWaiverAt: Date.now()
 	});
 	return json(result);
 };

@@ -67,12 +67,20 @@ describe('dev tools gate', () => {
 
 describe('POST /api/checkout', () => {
 	it('401 when signed out', async () => {
-		expect(await status(checkout(ev(post({ kind: 'race_pass', raceId: 'r1' }), false)))).toBe(401);
+		expect(
+			await status(
+				checkout(ev(post({ kind: 'race_pass', raceId: 'r1', withdrawalWaiver: true }), false))
+			)
+		).toBe(401);
 	});
 
 	it('503 "Payments are not configured" with no key and the gate closed', async () => {
 		h.env = { STRIPE_SECRET_KEY: '', ENABLE_DEV_OUTBOX: '' };
-		const err = await (checkout(ev(post({ kind: 'race_pass', raceId: 'r1' }))) as Promise<Response>)
+		const err = await (
+			checkout(
+				ev(post({ kind: 'race_pass', raceId: 'r1', withdrawalWaiver: true }))
+			) as Promise<Response>
+		)
 			.then(() => null)
 			.catch((e: { status: number; body: { message: string } }) => e);
 		expect(err?.status).toBe(503);
@@ -81,8 +89,18 @@ describe('POST /api/checkout', () => {
 
 	it('returns the dev checkout URL when the gate is open and there is no key', async () => {
 		h.env = { ENABLE_DEV_OUTBOX: '1' };
-		const res = await checkout(ev(post({ kind: 'race_pass', raceId: 'r1' })));
+		const res = await checkout(
+			ev(post({ kind: 'race_pass', raceId: 'r1', withdrawalWaiver: true }))
+		);
 		expect(await res.json()).toEqual({ url: '/dev/checkout?kind=race_pass&race=r1' });
+	});
+
+	it('400 without the withdrawal waiver consent', async () => {
+		h.env = { ENABLE_DEV_OUTBOX: '1' };
+		expect(await status(checkout(ev(post({ kind: 'race_pass', raceId: 'r1' }))))).toBe(400);
+		expect(
+			await status(checkout(ev(post({ kind: 'race_pass', raceId: 'r1', withdrawalWaiver: false }))))
+		).toBe(400);
 	});
 
 	it('400 for an unknown kind', async () => {

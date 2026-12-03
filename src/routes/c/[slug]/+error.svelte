@@ -32,6 +32,9 @@
 					? 'The athlete may have switched it off, or the link may be mistyped. Ask them for a fresh one.'
 					: 'Please try again in a moment.'}
 			</p>
+			{#if page.status !== 404 && page.error?.errorId}
+				<p class="mt-3 text-xs text-[#C9CCD3]">Error id: {page.error.errorId}</p>
+			{/if}
 			<a
 				href={resolve('/')}
 				class="mt-8 flex h-[52px] items-center justify-center rounded-[14px] bg-white text-sm font-bold text-ink no-underline"

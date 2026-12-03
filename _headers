@@ -1,0 +1,10 @@
+# Cloudflare Assets headers for prerendered pages and static files (the Worker adds the same ones
+# to dynamic responses in src/hooks.server.ts; keep both in sync). SvelteKit puts the real CSP of
+# prerendered pages in a <meta> tag; frame-ancestors only works as a header.
+/*
+  Strict-Transport-Security: max-age=63072000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'

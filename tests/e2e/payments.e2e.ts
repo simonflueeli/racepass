@@ -49,6 +49,11 @@ test('saved race → /pass?race → dev checkout → unlocked; second purchase i
 	await expect(page.getByTestId('pass-race')).toHaveText('Pay Test 70.3');
 	await expect(page.getByTestId('pass-prediction')).toHaveText(`Your free prediction: ${finish}`);
 	await page.getByRole('button', { name: 'Get Race Pass · €19' }).click();
+	// No consent yet: no checkout.
+	await expect(page.getByRole('alert')).toContainText('immediate access');
+	await expect(page).toHaveURL(/\/pass\?race=/);
+	await page.getByRole('checkbox', { name: /waive my 14-day right of withdrawal/i }).check();
+	await page.getByRole('button', { name: 'Get Race Pass · €19' }).click();
 	await payOnDevCheckout(page);
 
 	await expect(page.getByText('unlocked')).toBeVisible();
@@ -65,7 +70,7 @@ test('saved race → /pass?race → dev checkout → unlocked; second purchase i
 		`/races/${raceId}`
 	);
 	const again = await page.request.post('/api/checkout', {
-		data: { kind: 'race_pass', raceId }
+		data: { kind: 'race_pass', raceId, withdrawalWaiver: true }
 	});
 	expect(again.status()).toBe(409);
 });
@@ -78,6 +83,7 @@ test('signed-out draft: /pass signs in, saves the race, then checks out', async 
 	await expect(page.getByTestId('pass-prediction')).toHaveText(
 		/Your free prediction: \d:\d\d:\d\d/
 	);
+	await page.getByRole('checkbox', { name: /waive my 14-day right of withdrawal/i }).check();
 	await page.getByRole('button', { name: 'Get Race Pass · €19' }).click();
 	await expect(page).toHaveURL(/\/login\?next=/);
 	await signIn(page, email);

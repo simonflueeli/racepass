@@ -43,7 +43,11 @@ declare global {
 			user: SessionUser | null;
 			session: { id: string; expiresAt: Date } | null;
 		}
-		// interface Error {}
+		interface Error {
+			message: string;
+			/** Short id shown to the user and written to the log (see #lib/error-log.ts). */
+			errorId?: string;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		interface Platform {

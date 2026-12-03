@@ -46,3 +46,32 @@ export async function signIn(page: Page, email: string) {
 	await page.goto(link);
 	await hydrated(page);
 }
+
+/**
+ * Records Content-Security-Policy violations on every page of this test: `securitypolicyviolation`
+ * events (also from workers' parents) and console errors that mention the policy. Call
+ * `expectNone()` at the end of the test.
+ */
+export function trackCsp(page: Page) {
+	const seen: string[] = [];
+	page.on('console', (m) => {
+		if (m.type() === 'error' && /content security policy|refused to/i.test(m.text())) {
+			seen.push(m.text());
+		}
+	});
+	void page.addInitScript(() => {
+		document.addEventListener('securitypolicyviolation', (e) => {
+			console.error(
+				`CSP-VIOLATION ${e.violatedDirective} blocked=${e.blockedURI} source=${e.sourceFile}:${e.lineNumber}`
+			);
+		});
+	});
+	page.on('console', (m) => {
+		if (m.text().startsWith('CSP-VIOLATION')) seen.push(m.text());
+	});
+	return {
+		expectNone() {
+			expect([...new Set(seen)], 'CSP violations').toEqual([]);
+		}
+	};
+}

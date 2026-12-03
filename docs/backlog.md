@@ -12,7 +12,10 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
   accountant.
 - Validate the engine on real GPX exports (race websites, Garmin, Komoot, Strava), ideally the
   real Rapperswil-Jona course. Only synthetic fixtures are tested so far.
-- Privacy policy and terms (placeholders at `/privacy`, `/terms`).
+- Lawyer review of the privacy policy and terms drafts (`/privacy`, `/terms`), fill every
+  `[OWNER: ...]` placeholder (company, address, contact email, governing law, retention, refund
+  policy) and remove the "Draft" note (`src/lib/components/LegalPage.svelte`). Confirm D1/R2 EU
+  jurisdiction. Optionally self-host the Google Fonts (CSP and privacy text then simplify).
 
 ## Polish
 

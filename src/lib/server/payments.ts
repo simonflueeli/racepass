@@ -192,6 +192,11 @@ export interface CheckoutRequest {
 	origin: string;
 	isDev: boolean;
 	stripe: StripeApi | null;
+	/**
+	 * When the buyer ticked the box on /pass: immediate digital delivery, EU 14-day withdrawal right
+	 * waived. Stored in the Stripe session metadata as proof of consent (ms since epoch).
+	 */
+	withdrawalWaiverAt?: number;
 }
 
 /** Validates the purchase and returns where to send the browser (Stripe or the dev test checkout). */
@@ -207,8 +212,12 @@ export async function createCheckout(req: CheckoutRequest): Promise<{ url: strin
 		error(409, 'You already have access');
 	}
 
+	if (!req.withdrawalWaiverAt) error(400, 'Please confirm the waiver of the withdrawal right');
+
 	const base = (env?.BETTER_AUTH_URL || req.origin).replace(/\/+$/, '');
 	const cancel = `${base}/pass${raceId ? `?race=${encodeURIComponent(raceId)}` : ''}`;
+
+	const waiver = { withdrawalWaiverAt: new Date(req.withdrawalWaiverAt).toISOString() };
 
 	if (req.stripe) {
 		const price =
@@ -222,8 +231,14 @@ export async function createCheckout(req: CheckoutRequest): Promise<{ url: strin
 			billing_address_collection: 'auto',
 			customer_email: u.email,
 			client_reference_id: u.id,
-			metadata: { userId: u.id, kind, raceId: raceId ?? '' },
-			payment_intent_data: { metadata: { userId: u.id, kind, raceId: raceId ?? '' } },
+			metadata: { userId: u.id, kind, raceId: raceId ?? '', ...waiver },
+			payment_intent_data: { metadata: { userId: u.id, kind, raceId: raceId ?? '', ...waiver } },
+			custom_text: {
+				submit: {
+					message:
+						'By paying you ask for immediate access and agree that you lose your 14-day right of withdrawal once the digital content is delivered.'
+				}
+			},
 			// Literal {CHECKOUT_SESSION_ID}: Stripe substitutes it.
 			success_url: `${base}/pass/success?session_id={CHECKOUT_SESSION_ID}`,
 			cancel_url: cancel

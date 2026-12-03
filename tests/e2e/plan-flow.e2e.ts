@@ -77,8 +77,9 @@ test('free flow: upload GPX, enter inputs, see predicted finish', async ({ page 
 	await expect(page.getByText(/Your free prediction: \d:\d\d:\d\d/)).toBeVisible();
 	await page.screenshot({ path: 'test-results/paywall.png', fullPage: true });
 	// Signed out: buying starts with sign-in, then saves the draft and checks out (payments.e2e.ts).
+	await page.getByTestId('withdrawal-consent').check();
 	await page.getByRole('button', { name: 'Get Race Pass · €19' }).click();
-	await expect(page).toHaveURL(/\/login\?next=%2Fpass%3Fcheckout%3Drace_pass$/);
+	await expect(page).toHaveURL(/\/login\?next=%2Fpass%3Fcheckout%3Drace_pass%26consent%3D1$/);
 
 	// Start over clears the draft.
 	await gotoApp(page, '/plan/new', { ready: true });

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import AidStationEditor from '#lib/components/app/AidStationEditor.svelte';
@@ -44,9 +45,9 @@
 			});
 			if (!res.ok) throw new Error((await res.json<{ message?: string }>()).message);
 			await invalidateAll();
-			message = 'Saved.';
+			message = m.race_saved();
 		} catch (err) {
-			error = err instanceof Error && err.message ? err.message : 'Could not save your changes.';
+			error = err instanceof Error && err.message ? err.message : m.race_save_error();
 		} finally {
 			busy = false;
 		}
@@ -60,7 +61,7 @@
 		});
 		if (!res.ok) {
 			const body = (await res.json().catch(() => ({}))) as { message?: string };
-			throw new Error(body.message || 'Could not save the aid stations.');
+			throw new Error(body.message || m.aid_save_error());
 		}
 		await invalidateAll();
 	}
@@ -73,7 +74,7 @@
 			if (!res.ok) throw new Error();
 			await goto(resolve('/races'));
 		} catch {
-			error = 'Could not delete this race.';
+			error = m.race_delete_error();
 			busy = false;
 		}
 	}
@@ -84,14 +85,14 @@
 <svelte:head><title>{data.race.name} · Pacecard</title></svelte:head>
 
 <AppShell>
-	<AppHeader backHref={resolve('/races')} backLabel="Back to my races">
+	<AppHeader backHref={resolve('/races')} backLabel={m.back_to_races()}>
 		{#snippet right()}
 			<span
 				class="rounded-md border border-ink px-2 py-[5px] text-[11px] font-bold tracking-[0.08em] {data.hasAccess
 					? 'bg-ink text-white'
 					: ''}"
 			>
-				{data.hasAccess ? 'RACE PASS' : 'FREE PREDICTION'}
+				{data.hasAccess ? 'RACE PASS' : m.races_free_prediction()}
 			</span>
 		{/snippet}
 	</AppHeader>
@@ -103,7 +104,7 @@
 	{/if}
 
 	{#if data.course}
-		<section class="mx-6 mt-5" aria-label="Course">
+		<section class="mx-6 mt-5" aria-label={m.race_course()}>
 			<svg
 				viewBox="0 0 342 60"
 				preserveAspectRatio="none"
@@ -119,33 +120,36 @@
 				/>
 			</svg>
 			<p class="mt-1 text-xs text-muted">
-				Bike {formatKm(data.course.distanceM)} km · +{formatMeters(data.course.gainM)} m ·
-				{data.aidStations.length} aid stations
+				{m.race_course_line({
+					km: formatKm(data.course.distanceM),
+					gain: formatMeters(data.course.gainM),
+					count: data.aidStations.length
+				})}
 			</p>
 		</section>
 	{/if}
 
 	{#if data.hasAccess}
-		<nav class="flex flex-col gap-2.5 px-4 pt-5" aria-label="Your Race Pass">
-			<Cta href={resolve('/races/[id]/plan', { id: data.race.id })} arrow>Race plan</Cta>
+		<nav class="flex flex-col gap-2.5 px-4 pt-5" aria-label={m.race_your_pass()}>
+			<Cta href={resolve('/races/[id]/plan', { id: data.race.id })} arrow>{m.race_plan()}</Cta>
 			<a
 				href={resolve('/races/[id]/fuel', { id: data.race.id })}
 				class="flex h-14 w-full items-center justify-center rounded-2xl bg-ink text-base font-bold text-white no-underline"
 			>
-				Fuel plan
+				{m.race_fuel_plan()}
 			</a>
 			<div class="grid grid-cols-2 gap-2.5">
 				<a
 					href={resolve('/races/[id]/export', { id: data.race.id })}
 					class="flex h-12 items-center justify-center rounded-2xl border border-line bg-card text-sm font-semibold no-underline"
 				>
-					Export
+					{m.race_export()}
 				</a>
 				<CheerControl
 					raceId={data.race.id}
 					cheer={data.cheer}
 					mode="dialog"
-					label="Cheer link"
+					label={m.race_cheer_link()}
 					class="h-12 rounded-2xl border border-line bg-card text-sm font-semibold"
 				/>
 			</div>
@@ -154,29 +158,29 @@
 				class="flex h-12 items-center justify-center rounded-2xl border border-line bg-card text-sm font-semibold no-underline"
 				data-testid="review-link"
 			>
-				Post-race review
+				{m.race_review()}
 			</a>
 		</nav>
 	{:else}
 		<LockedTeaser />
 
 		<div class="px-4 pt-5">
-			<Cta href={passHref}>Get Race Pass · <RacePassPrice /></Cta>
-			<p class="mt-3 px-1 text-xs text-muted">One-time payment. No subscription.</p>
+			<Cta href={passHref}>{m.race_get_pass()} · <RacePassPrice /></Cta>
+			<p class="mt-3 px-1 text-xs text-muted">{m.race_one_time()}</p>
 		</div>
 	{/if}
 
 	<form onsubmit={save} class="mx-4 mt-8 rounded-[20px] border border-line bg-card p-4">
-		<h2 class="text-sm font-bold">Race details</h2>
-		<label for="race-name" class="mt-3 block text-sm font-semibold">Race</label>
+		<h2 class="text-sm font-bold">{m.race_details()}</h2>
+		<label for="race-name" class="mt-3 block text-sm font-semibold">{m.race_name()}</label>
 		<input id="race-name" bind:value={name} maxlength="120" required class={input} />
 		<div class="mt-3 grid grid-cols-2 gap-3">
 			<div>
-				<label for="race-date" class="text-sm font-semibold">Date</label>
+				<label for="race-date" class="text-sm font-semibold">{m.race_date()}</label>
 				<input id="race-date" type="date" bind:value={date} class={input} />
 			</div>
 			<div>
-				<label for="race-start" class="text-sm font-semibold">Start time</label>
+				<label for="race-start" class="text-sm font-semibold">{m.race_start_time()}</label>
 				<input id="race-start" type="time" bind:value={startTime} required class={input} />
 			</div>
 		</div>
@@ -191,13 +195,13 @@
 			disabled={busy}
 			class="mt-4 h-12 w-full rounded-2xl border border-ink bg-card text-sm font-bold disabled:opacity-40"
 		>
-			Save changes
+			{m.race_save()}
 		</button>
 	</form>
 
 	{#if data.course}
-		<section class="mx-4 mt-4 flex flex-col gap-3" aria-label="Aid stations">
-			<h2 class="px-1 text-sm font-bold">Aid stations</h2>
+		<section class="mx-4 mt-4 flex flex-col gap-3" aria-label={m.race_aid_stations()}>
+			<h2 class="px-1 text-sm font-bold">{m.race_aid_stations()}</h2>
 			<AidStationEditor
 				sport="Bike"
 				stations={data.aidStations}
@@ -217,14 +221,14 @@
 
 	<div class="mx-4 mt-4 mb-8">
 		{#if confirmDelete}
-			<p class="px-1 text-sm">Delete this race and its course files? This cannot be undone.</p>
+			<p class="px-1 text-sm">{m.race_delete_ask()}</p>
 			{#if data.racePass}
 				<p
 					role="alert"
 					data-testid="race-pass-loss-warning"
 					class="mt-2 rounded-xl bg-[#FDE8E6] px-3 py-2 text-sm font-medium text-[#B42318]"
 				>
-					Your Race Pass for this race will be lost.
+					{m.race_delete_pass_lost()}
 				</p>
 			{/if}
 			<div class="mt-2 grid grid-cols-2 gap-3">
@@ -233,7 +237,7 @@
 					onclick={() => (confirmDelete = false)}
 					class="h-12 rounded-2xl border border-line bg-card text-sm font-bold"
 				>
-					Keep it
+					{m.race_delete_keep()}
 				</button>
 				<button
 					type="button"
@@ -241,7 +245,7 @@
 					disabled={busy}
 					class="h-12 rounded-2xl bg-[#B42318] text-sm font-bold text-white disabled:opacity-40"
 				>
-					Yes, delete race
+					{m.race_delete_yes()}
 				</button>
 			</div>
 		{:else}
@@ -250,7 +254,7 @@
 				onclick={() => (confirmDelete = true)}
 				class="h-12 w-full rounded-2xl text-sm font-semibold text-[#B42318] underline"
 			>
-				Delete race
+				{m.race_delete()}
 			</button>
 		{/if}
 	</div>

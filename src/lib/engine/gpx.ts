@@ -1,5 +1,6 @@
 import { config } from './config';
 import type { ParsedGpx, TrackPoint, Waypoint } from './types';
+import { EngineError } from './errors';
 
 /*
  * Small string/regex GPX reader. No DOMParser: the engine runs in Workers and Node as well.
@@ -186,7 +187,11 @@ function stripComments(s: string): string {
 		const start = s.indexOf('<!--', at);
 		if (start < 0) return at === 0 ? s : out + s.slice(at);
 		const end = s.indexOf('-->', start + 4);
-		if (end < 0) throw new Error('This GPX file has an unclosed comment and cannot be read.');
+		if (end < 0)
+			throw new EngineError(
+				'This GPX file has an unclosed comment and cannot be read.',
+				'gpxUnclosedComment'
+			);
 		out += s.slice(at, start);
 		at = end + 3;
 	}
@@ -195,16 +200,16 @@ function stripComments(s: string): string {
 /** Parse GPX XML into points and waypoints. Throws an Error with a user-facing message. */
 export function parseGpx(xml: string): ParsedGpx {
 	if (typeof xml !== 'string' || xml.trim() === '') {
-		throw new Error('The GPX file is empty.');
+		throw new EngineError('The GPX file is empty.', 'gpxEmpty');
 	}
 	if (xml.length > config.gpx.maxBytes) {
-		throw new Error('The GPX file is larger than 10 MB.');
+		throw new EngineError('The GPX file is larger than 10 MB.', 'gpxTooLarge');
 	}
 	// Drop comments and the BOM; CDATA stays (decoded where text is read).
 	const noBom = xml.charCodeAt(0) === 0xfeff ? xml.slice(1) : xml;
 	const src = stripComments(noBom);
 	if (!new RegExp(`<${P}gpx(?=[\\s>])`).test(src)) {
-		throw new Error('This is not a GPX file (no <gpx> element found).');
+		throw new EngineError('This is not a GPX file (no <gpx> element found).', 'gpxNotGpx');
 	}
 
 	let points = readPoints(src, 'trkpt');
@@ -220,7 +225,7 @@ export function parseGpx(xml: string): ParsedGpx {
 	}
 
 	if (points.length === 0 && waypoints.length === 0) {
-		throw new Error('The GPX file has no track or route points.');
+		throw new EngineError('The GPX file has no track or route points.', 'gpxNoPoints');
 	}
 
 	const metadataName = firstContainerName(src, 'metadata');

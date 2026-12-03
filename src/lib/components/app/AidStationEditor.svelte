@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import type { AidStation } from '#lib/engine-client.ts';
 	import { MAX_AID_LABEL, MAX_AID_STATIONS, validateAidStations } from '#lib/aid-stations.ts';
 	import { formatKm, parseNumber } from '#lib/format.ts';
@@ -36,14 +37,33 @@
 	let message = $state('');
 	let busy = $state(false);
 	const id = $derived(sport.toLowerCase());
+	const t = $derived(
+		sport === 'Bike'
+			? {
+					title: m.aid_bike_title(),
+					km: (n: number) => m.aid_bike_km({ n }),
+					name: (n: number) => m.aid_bike_name({ n }),
+					del: (n: number) => m.aid_bike_delete({ n }),
+					add: m.aid_bike_add(),
+					save: m.aid_bike_save()
+				}
+			: {
+					title: m.aid_run_title(),
+					km: (n: number) => m.aid_run_km({ n }),
+					name: (n: number) => m.aid_run_name({ n }),
+					del: (n: number) => m.aid_run_delete({ n }),
+					add: m.aid_run_add(),
+					save: m.aid_run_save()
+				}
+	);
 
 	function add() {
 		error = message = '';
 		if (rows.length >= MAX_AID_STATIONS) {
-			error = `Use at most ${MAX_AID_STATIONS} aid stations.`;
+			error = m.aid_err_max({ max: MAX_AID_STATIONS });
 			return;
 		}
-		rows.push({ km: '', label: 'Aid station', source: 'user' });
+		rows.push({ km: '', label: m.aid_default_label(), source: 'user' });
 	}
 
 	function remove(i: number) {
@@ -56,7 +76,7 @@
 		const list: AidStation[] = [];
 		for (const [i, r] of rows.entries()) {
 			const km = parseNumber(r.km);
-			if (km === null) return { problem: `Enter a distance in km for aid station ${i + 1}.` };
+			if (km === null) return { problem: m.aid_err_km({ n: i + 1 }) };
 			list.push({ atM: Math.round(km * 1000), label: r.label.trim(), source: r.source });
 		}
 		list.sort((a, b) => a.atM - b.atM);
@@ -75,9 +95,9 @@
 		busy = true;
 		try {
 			await onSave(built.list);
-			message = 'Saved. Your plan was recalculated.';
+			message = m.aid_saved();
 		} catch (err) {
-			error = err instanceof Error && err.message ? err.message : 'Could not save.';
+			error = err instanceof Error && err.message ? err.message : m.aid_save_error();
 		} finally {
 			busy = false;
 		}
@@ -93,11 +113,11 @@
 	class="rounded-[14px] border border-line bg-white p-3.5"
 >
 	<h3 id="aid-{id}-h" class="text-sm font-semibold">
-		{sport} aid stations
-		<span class="font-normal text-muted">· course {formatKm(distanceM)} km</span>
+		{t.title}
+		<span class="font-normal text-muted">· {m.aid_course_km({ km: formatKm(distanceM) })}</span>
 	</h3>
 	{#if rows.length === 0}
-		<p class="mt-1 text-xs text-muted">None yet.</p>
+		<p class="mt-1 text-xs text-muted">{m.aid_none()}</p>
 	{/if}
 	<ul class="mt-2 flex flex-col gap-2">
 		{#each rows as row, i (i)}
@@ -105,19 +125,19 @@
 				<input
 					bind:value={row.km}
 					inputmode="decimal"
-					aria-label="{sport} aid station {i + 1} km"
+					aria-label={t.km(i + 1)}
 					class="{field} w-20 shrink-0 num font-extrabold"
 				/>
 				<input
 					bind:value={row.label}
 					maxlength={MAX_AID_LABEL}
-					aria-label="{sport} aid station {i + 1} name"
+					aria-label={t.name(i + 1)}
 					class="{field} min-w-0 flex-1"
 				/>
 				<button
 					type="button"
 					onclick={() => remove(i)}
-					aria-label="Delete {sport.toLowerCase()} aid station {i + 1}"
+					aria-label={t.del(i + 1)}
 					class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
 				>
 					<svg
@@ -142,14 +162,14 @@
 			onclick={add}
 			class="h-11 rounded-xl border border-[#DCDCD5] bg-white text-sm font-semibold"
 		>
-			Add {sport.toLowerCase()} aid station
+			{t.add}
 		</button>
 		<button
 			type="submit"
 			disabled={busy}
 			class="h-11 rounded-xl bg-ink text-sm font-semibold text-white disabled:opacity-40"
 		>
-			Save {sport.toLowerCase()} aid stations
+			{t.save}
 		</button>
 	</div>
 	{#if error}

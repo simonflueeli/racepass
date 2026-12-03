@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -32,12 +33,16 @@
 	const learnedLines = $derived(
 		[
 			learned.carbsFactor !== undefined && Math.abs(learned.carbsFactor - 1) >= 0.005
-				? `carbs ${learned.carbsFactor < 1 ? '−' : '+'}${Math.round(Math.abs(learned.carbsFactor - 1) * 100)}%`
+				? m.athlete_learned_carbs({
+						d: `${learned.carbsFactor < 1 ? '−' : '+'}${Math.round(Math.abs(learned.carbsFactor - 1) * 100)}`
+					})
 				: '',
 			learned.fluidFactor !== undefined && Math.abs(learned.fluidFactor - 1) >= 0.005
-				? `fluid ${learned.fluidFactor < 1 ? '−' : '+'}${Math.round(Math.abs(learned.fluidFactor - 1) * 100)}%`
+				? m.athlete_learned_fluid({
+						d: `${learned.fluidFactor < 1 ? '−' : '+'}${Math.round(Math.abs(learned.fluidFactor - 1) * 100)}`
+					})
 				: '',
-			learned.runHoldBack ? 'more hold back early in the run' : ''
+			learned.runHoldBack ? m.athlete_learned_hold_back() : ''
 		].filter(Boolean)
 	);
 
@@ -118,22 +123,19 @@
 	const ftpFrom20 = $derived(p20Raw !== null ? Math.round(p20Raw * 0.95) : null);
 
 	const errors = $derived({
-		target:
-			goalType === 'target' && !range(targetS, 1800, 17 * 3600)
-				? 'Enter a finish time as h:mm, e.g. 5:00.'
-				: '',
-		swim: !range(swimS, 60, 240) ? 'Enter a pace between 1:00 and 4:00 per 100 m, e.g. 1:50.' : '',
+		target: goalType === 'target' && !range(targetS, 1800, 17 * 3600) ? m.athlete_err_target() : '',
+		swim: !range(swimS, 60, 240) ? m.athlete_err_swim() : '',
 		ftp:
 			ftpMode === 'ftp' && !(ftpRaw !== null && range(Math.round(ftpRaw), 80, 500))
-				? 'Enter FTP between 80 and 500 W.'
+				? m.athlete_err_ftp()
 				: '',
 		p20:
 			ftpMode === '20min' && !(ftpFrom20 !== null && range(ftpFrom20, 80, 500))
-				? 'Enter 20-minute power between 85 and 525 W.'
+				? m.athlete_err_p20()
 				: '',
-		run: !range(runS, 150, 540) ? 'Enter a pace between 2:30 and 9:00 per km, e.g. 4:25.' : '',
-		weight: !range(weight, 35, 150) ? 'Enter a weight between 35 and 150 kg.' : '',
-		sweat: !range(sweat, 0.2, 2.5) ? 'Enter a sweat rate between 0.2 and 2.5 L/h.' : ''
+		run: !range(runS, 150, 540) ? m.athlete_err_run() : '',
+		weight: !range(weight, 35, 150) ? m.athlete_err_weight() : '',
+		sweat: !range(sweat, 0.2, 2.5) ? m.athlete_err_sweat() : ''
 	});
 	const show = (k: keyof typeof errors) => (submitted || touched[k] ? errors[k] : '');
 	const hasErrors = $derived(Object.values(errors).some(Boolean));
@@ -180,15 +182,19 @@
 		'flex min-h-11 items-center gap-1.5 text-[13px] font-semibold text-[#3F4450] underline';
 </script>
 
-<svelte:head><title>Your engine · Pacecard</title></svelte:head>
+<svelte:head><title>{m.athlete_title()} · Pacecard</title></svelte:head>
 
 <AppShell>
-	<AppHeader backHref={resolve('/plan/new')} backLabel="Back to course" label="Step 2 of 2" />
+	<AppHeader
+		backHref={resolve('/plan/new')}
+		backLabel={m.athlete_back()}
+		label={m.new_step({ n: 2 })}
+	/>
 
 	<div class="px-6 pt-1" data-ready={ready}>
-		<h1 class="m-0 num text-[44px] leading-[0.95] font-extrabold uppercase">Your engine</h1>
+		<h1 class="m-0 num text-[44px] leading-[0.95] font-extrabold uppercase">{m.athlete_title()}</h1>
 		<p class="mt-2 text-sm leading-[1.45] text-muted">
-			Numbers from recent training, not your best day.
+			{m.athlete_intro()}
 		</p>
 	</div>
 
@@ -202,14 +208,14 @@
 			}}
 		>
 			<div class="px-6 pt-[18px]">
-				<div class="mb-2 text-xs font-semibold text-muted">Goal</div>
+				<div class="mb-2 text-xs font-semibold text-muted">{m.athlete_goal()}</div>
 				<Segmented
 					variant="big"
-					label="Goal"
+					label={m.athlete_goal()}
 					bind:value={goalType}
 					options={[
-						{ value: 'finish_strong', label: 'Finish strong' },
-						{ value: 'target', label: 'Target time' }
+						{ value: 'finish_strong', label: m.athlete_finish_strong() },
+						{ value: 'target', label: m.athlete_target_time() }
 					]}
 				/>
 			</div>
@@ -219,7 +225,7 @@
 					<FieldRow
 						first
 						id="target"
-						label="Target finish"
+						label={m.athlete_target_finish()}
 						unit="h:mm"
 						dot="#FF8A5C"
 						inputmode="text"
@@ -232,7 +238,7 @@
 				<FieldRow
 					first={goalType !== 'target'}
 					id="css"
-					label="Swim pace"
+					label={m.athlete_swim_pace()}
 					unit="/100 m"
 					dot="#2F6BFF"
 					inputmode="text"
@@ -245,8 +251,8 @@
 				{#if ftpMode === 'ftp'}
 					<FieldRow
 						id="ftp"
-						label="Bike FTP"
-						unit="watts"
+						label={m.athlete_ftp()}
+						unit={m.athlete_watts()}
 						dot="#FF5A1F"
 						inputmode="numeric"
 						placeholder="280"
@@ -257,8 +263,8 @@
 				{:else if ftpMode === '20min'}
 					<FieldRow
 						id="p20"
-						label="20-minute power"
-						unit="watts"
+						label={m.athlete_p20()}
+						unit={m.athlete_watts()}
 						dot="#FF5A1F"
 						inputmode="numeric"
 						placeholder="295"
@@ -268,25 +274,25 @@
 					/>
 					<p class="border-t border-line-soft py-2 pr-4 pl-9 text-xs text-muted">
 						{ftpFrom20 !== null && errors.p20 === ''
-							? `FTP ≈ ${ftpFrom20} W (95% of your 20-minute power)`
-							: 'FTP is 95% of your best recent 20-minute power.'}
+							? m.athlete_ftp_from_20({ w: ftpFrom20 })
+							: m.athlete_ftp_is_95()}
 					</p>
 				{:else}
 					<div class="flex min-h-[54px] items-center gap-3 border-t border-line-soft px-4">
 						<span class="h-2 w-2 shrink-0 rounded-[2px] bg-accent"></span>
-						<span class="grow text-sm font-semibold">Bike power</span>
-						<span class="text-xs text-muted">No power data · speed targets</span>
+						<span class="grow text-sm font-semibold">{m.athlete_bike_power()}</span>
+						<span class="text-xs text-muted">{m.athlete_no_power()}</span>
 					</div>
 				{/if}
 
 				<div class="flex min-h-[54px] items-center gap-3 border-t border-line-soft pr-4 pl-9">
-					<span class="grow text-sm font-semibold">Position</span>
+					<span class="grow text-sm font-semibold">{m.athlete_position()}</span>
 					<Segmented
-						label="Bike position"
+						label={m.athlete_bike_position()}
 						bind:value={position}
 						options={[
-							{ value: 'tt', label: 'TT / aero' },
-							{ value: 'road', label: 'Road' }
+							{ value: 'tt', label: m.athlete_tt() },
+							{ value: 'road', label: m.athlete_road() }
 						]}
 					/>
 				</div>
@@ -295,15 +301,16 @@
 						class="border-t border-line-soft py-2 pr-4 pl-9 text-xs text-muted"
 						data-testid="cda-note"
 					>
-						Aero drag calibrated from your race reviews: {cdaFactor > 1 ? '+' : '−'}{Math.round(
-							Math.abs(cdaFactor - 1) * 100
-						)}% vs. a typical {position === 'tt' ? 'TT' : 'road'} position.
+						{m.athlete_cda_note({
+							d: `${cdaFactor > 1 ? '+' : '−'}${Math.round(Math.abs(cdaFactor - 1) * 100)}`,
+							position: position === 'tt' ? m.athlete_pos_tt() : m.athlete_pos_road()
+						})}
 					</p>
 				{/if}
 
 				<FieldRow
 					id="thr"
-					label="Run threshold"
+					label={m.athlete_run_threshold()}
 					unit="/km"
 					dot="#0E1116"
 					inputmode="text"
@@ -314,7 +321,7 @@
 				/>
 				<FieldRow
 					id="kg"
-					label="Body weight"
+					label={m.athlete_weight()}
 					unit="kg"
 					dot="#B9B9B0"
 					inputmode="decimal"
@@ -325,7 +332,7 @@
 				/>
 				<FieldRow
 					id="sweat"
-					label="Sweat rate"
+					label={m.athlete_sweat()}
 					unit="L / h"
 					indent
 					inputmode="decimal"
@@ -336,13 +343,13 @@
 				/>
 
 				<div class="flex min-h-[54px] items-center gap-3 border-t border-line-soft pr-4 pl-9">
-					<span class="grow text-sm font-semibold">Salty sweater?</span>
+					<span class="grow text-sm font-semibold">{m.athlete_salty_q()}</span>
 					<Segmented
-						label="Salt loss"
+						label={m.athlete_salt_loss()}
 						bind:value={salt}
 						options={[
-							{ value: 'normal', label: 'Normal' },
-							{ value: 'salty', label: 'Salty' }
+							{ value: 'normal', label: m.athlete_normal() },
+							{ value: 'salty', label: m.athlete_salty() }
 						]}
 					/>
 				</div>
@@ -351,7 +358,7 @@
 						class="border-t border-line-soft py-2 pr-4 pl-9 text-xs text-muted"
 						data-testid="learned-note"
 					>
-						Learned from your race reviews: {learnedLines.join(', ')}.
+						{m.athlete_learned({ list: learnedLines.join(', ') })}
 					</p>
 				{/if}
 			</div>
@@ -371,22 +378,22 @@
 						>
 							<circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" />
 						</svg>
-						No power meter or FTP? Use a recent 20-minute effort
+						{m.athlete_link_20min_long()}
 					</button>
 					<button type="button" class={linkCls} onclick={() => (ftpMode = 'none')}>
-						I have no power data
+						{m.athlete_link_no_power()}
 					</button>
 				{:else}
 					<button type="button" class={linkCls} onclick={() => (ftpMode = 'ftp')}>
-						I know my FTP
+						{m.athlete_link_ftp()}
 					</button>
 					{#if ftpMode === '20min'}
 						<button type="button" class={linkCls} onclick={() => (ftpMode = 'none')}>
-							I have no power data
+							{m.athlete_link_no_power()}
 						</button>
 					{:else}
 						<button type="button" class={linkCls} onclick={() => (ftpMode = '20min')}>
-							Use a recent 20-minute effort
+							{m.athlete_link_20min()}
 						</button>
 					{/if}
 				{/if}
@@ -397,7 +404,7 @@
 					type="submit"
 					class="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-accent text-base font-bold text-ink"
 				>
-					Build my race plan
+					{m.athlete_submit()}
 					<svg
 						width="18"
 						height="18"
@@ -414,7 +421,7 @@
 				</button>
 				{#if submitted && hasErrors}
 					<p role="alert" class="mt-2 text-center text-xs font-medium text-[#B42318]">
-						Fix the highlighted fields to continue.
+						{m.athlete_fix()}
 					</p>
 				{/if}
 			</div>

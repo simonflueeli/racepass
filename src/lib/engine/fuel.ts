@@ -1,7 +1,67 @@
 import { config, type DistanceCategory } from './config';
 import { carbsFactorOf, fluidFactorOf } from './factors';
 import { distanceAt, timeAt, type RunSim } from './run';
-import type { AidStation, AthleteInputs, FuelItem, Section } from './types';
+import type {
+	AidStation,
+	AthleteInputs,
+	EngineText,
+	FuelItem,
+	FuelNoteKey,
+	FuelWhatKey,
+	Section
+} from './types';
+
+type What = EngineText<FuelWhatKey>;
+type Note = EngineText<FuelNoteKey>;
+type Params = Record<string, string | number>;
+
+/** English text of the fuel keys (kept in the outputs next to the keys). */
+const WHAT_EN: Record<FuelWhatKey, (p: Params) => string> = {
+	breakfast: () => 'Breakfast',
+	gelWithWater: (p) => `Gel + ${p.ml} ml water`,
+	bottleCarbMixSip: () => 'Bottle: carb mix, sip throughout',
+	waterSip: () => 'Water, sip throughout',
+	waterOnly: () => 'Water only',
+	swapBottle: (p) => `${p.aid}: swap bottle`,
+	bottleN: (p) => `Bottle ${p.n}: carb mix`,
+	caffeineGel: () => 'Caffeine gel',
+	barTwoHalves: () => 'Bar, in two halves',
+	gel: () => 'Gel',
+	gelThenFluids: () => 'Gel, then only fluids',
+	grabWater: (p) => `${p.aid}: grab water`,
+	waterEveryAid: () => 'Water at every aid station',
+	colaToFinish: () => 'Cola from here to the finish'
+};
+
+const WHERE_EN: Record<string, string> = {
+	onDescent: 'on the descent',
+	onFlat: 'on a flat bit',
+	stayAero: 'stay aero'
+};
+
+const NOTE_EN: Record<FuelNoteKey, (p: Params) => string> = {
+	breakfastFood: () => 'Rice, toast, honey; familiar food only',
+	inStartPen: () => 'In the start pen',
+	sipsBeforeT2: () => 'small sips, finish before T2',
+	letHrSettle: () => 'let your heart rate settle',
+	freshMixGrabWater: () => 'fresh carb mix, grab water',
+	firstBottle: () => 'carb mix + electrolytes, drink steadily',
+	nextBottle: () => 'next bottle from the frame or an aid station',
+	caffeineMg: (p) => `${p.mg} mg caffeine`,
+	chewWell: (p) => `${WHERE_EN[p.where]}, chew well`,
+	onDescent: () => WHERE_EN.onDescent,
+	onFlat: () => WHERE_EN.onFlat,
+	stayAero: () => WHERE_EN.stayAero,
+	onlyIfBottleLow: () => 'only if your bottle is low',
+	fewSips: () => '2–3 sips, no more',
+	withWaterNextAid: () => 'with water at the next aid station',
+	sipsPerAid: () => 'a few sips per aid station'
+};
+
+const whatEn = (w: What) => WHAT_EN[w.key](w.params ?? {});
+/** Bike notes start with the km: "km 23 · let your heart rate settle". */
+const noteEn = (n: Note) =>
+	(n.params?.km !== undefined ? `km ${n.params.km} · ` : '') + NOTE_EN[n.key](n.params ?? {});
 
 const F = config.fuel;
 const P = F.products;
@@ -78,8 +138,8 @@ export function buildFuel(i: FuelInput): FuelPlan {
 			bf.atS,
 			'pre',
 			null,
-			'Breakfast',
-			'Rice, toast, honey; familiar food only',
+			{ key: 'breakfast' },
+			{ key: 'breakfastFood' },
 			bf.carbsG,
 			0,
 			0,
@@ -92,8 +152,8 @@ export function buildFuel(i: FuelInput): FuelPlan {
 				F.preGelAtS,
 				'pre',
 				null,
-				`Gel + ${F.preGelWaterMl} ml water`,
-				'In the start pen',
+				{ key: 'gelWithWater', params: { ml: F.preGelWaterMl } },
+				{ key: 'inStartPen' },
 				P.gel.carbsG,
 				0,
 				F.preGelWaterMl,
@@ -110,17 +170,16 @@ export function buildFuel(i: FuelInput): FuelPlan {
 		i.bikeSections[i.bikeSections.length - 1];
 	const bikeItem = (
 		t: number,
-		what: string,
-		note: string,
+		what: What,
+		note: Note,
 		carbs: number,
 		caf: number,
 		fluid: number,
 		aid: boolean
 	) => {
 		const m = bikeD(t);
-		items.push(
-			item(i.bikeStartS + t, 'bike', m, what, `km ${km(m)} · ${note}`, carbs, caf, fluid, aid)
-		);
+		const withKm: Note = { key: note.key, params: { ...note.params, km: km(m) } };
+		items.push(item(i.bikeStartS + t, 'bike', m, what, withKm, carbs, caf, fluid, aid));
 	};
 	const targetCarbs = (carbsGPerH * i.bikeS) / 3600;
 
@@ -130,8 +189,8 @@ export function buildFuel(i: FuelInput): FuelPlan {
 		const carbs = round5(targetCarbs);
 		bikeItem(
 			t,
-			carbs > 0 ? 'Bottle: carb mix, sip throughout' : 'Water, sip throughout',
-			'small sips, finish before T2',
+			{ key: carbs > 0 ? 'bottleCarbMixSip' : 'waterSip' },
+			{ key: 'sipsBeforeT2' },
 			carbs,
 			0,
 			fluidFor(i.bikeS - t),
@@ -140,8 +199,8 @@ export function buildFuel(i: FuelInput): FuelPlan {
 	} else {
 		bikeItem(
 			F.waterOnlyS,
-			'Water only',
-			'let your heart rate settle',
+			{ key: 'waterOnly' },
+			{ key: 'letHrSettle' },
 			0,
 			0,
 			fluidFor(F.firstBottleS),
@@ -211,8 +270,8 @@ export function buildFuel(i: FuelInput): FuelPlan {
 				if (s.aid)
 					bikeItem(
 						s.t,
-						`${s.aid}: swap bottle`,
-						'fresh carb mix, grab water',
+						{ key: 'swapBottle', params: { aid: s.aid } },
+						{ key: 'freshMixGrabWater' },
 						P.bottle.carbsG,
 						0,
 						fluid,
@@ -221,10 +280,8 @@ export function buildFuel(i: FuelInput): FuelPlan {
 				else
 					bikeItem(
 						s.t,
-						`Bottle ${n}: carb mix`,
-						n === 1
-							? 'carb mix + electrolytes, drink steadily'
-							: 'next bottle from the frame or an aid station',
+						{ key: 'bottleN', params: { n } },
+						{ key: n === 1 ? 'firstBottle' : 'nextBottle' },
 						P.bottle.carbsG,
 						0,
 						fluid,
@@ -236,17 +293,13 @@ export function buildFuel(i: FuelInput): FuelPlan {
 			itemsLeft--;
 			if (need < F.minSlotNeedG) return;
 			const sec = sectionAt(bikeD(s.t));
-			const where =
-				sec.kind === 'descent'
-					? 'on the descent'
-					: sec.kind === 'rolling'
-						? 'on a flat bit'
-						: 'stay aero';
+			const where: FuelNoteKey =
+				sec.kind === 'descent' ? 'onDescent' : sec.kind === 'rolling' ? 'onFlat' : 'stayAero';
 			if (s.t >= F.caffeineAfterFraction * i.bikeS && s.t - lastCaffeine >= F.caffeineGapS) {
 				bikeItem(
 					s.t,
-					'Caffeine gel',
-					`${P.caffeineGel.caffeineMg} mg caffeine`,
+					{ key: 'caffeineGel' },
+					{ key: 'caffeineMg', params: { mg: P.caffeineGel.caffeineMg } },
 					P.caffeineGel.carbsG,
 					P.caffeineGel.caffeineMg,
 					0,
@@ -255,16 +308,25 @@ export function buildFuel(i: FuelInput): FuelPlan {
 				lastCaffeine = s.t;
 				remaining -= P.caffeineGel.carbsG;
 			} else if (need >= F.barNeedG && s.t <= F.solidsBeforeFraction * i.bikeS) {
-				bikeItem(s.t, 'Bar, in two halves', `${where}, chew well`, P.bar.carbsG, 0, 0, false);
+				bikeItem(
+					s.t,
+					{ key: 'barTwoHalves' },
+					{ key: 'chewWell', params: { where } },
+					P.bar.carbsG,
+					0,
+					0,
+					false
+				);
 				remaining -= P.bar.carbsG;
 			} else {
-				bikeItem(s.t, 'Gel', where, P.gel.carbsG, 0, 0, false);
+				bikeItem(s.t, { key: 'gel' }, { key: where }, P.gel.carbsG, 0, 0, false);
 				remaining -= P.gel.carbsG;
 			}
 			lastItemIdx = items.length - 1;
 		});
-		if (lastItemIdx >= 0 && items[lastItemIdx].what === 'Gel') {
-			items[lastItemIdx].what = 'Gel, then only fluids';
+		if (lastItemIdx >= 0 && items[lastItemIdx].whatKey?.key === 'gel') {
+			items[lastItemIdx].whatKey = { key: 'gelThenFluids' };
+			items[lastItemIdx].what = whatEn({ key: 'gelThenFluids' });
 		}
 		// Mention any aid station not used for a swap.
 		for (const a of i.bikeAid) {
@@ -272,7 +334,15 @@ export function buildFuel(i: FuelInput): FuelPlan {
 			if (at > lastT || at < F.firstBottleS) continue;
 			if (items.some((it) => it.leg === 'bike' && Math.abs(it.atS - i.bikeStartS - at) < 8 * 60))
 				continue;
-			bikeItem(at, `${a.label}: grab water`, 'only if your bottle is low', 0, 0, 0, true);
+			bikeItem(
+				at,
+				{ key: 'grabWater', params: { aid: a.label } },
+				{ key: 'onlyIfBottleLow' },
+				0,
+				0,
+				0,
+				true
+			);
 		}
 	}
 
@@ -282,8 +352,8 @@ export function buildFuel(i: FuelInput): FuelPlan {
 	const runD = (s: number) => distanceAt(i.run.atM, i.run.atS, s);
 	const runItem = (
 		m: number,
-		what: string,
-		note: string,
+		what: What,
+		note: Note,
 		carbs: number,
 		caf: number,
 		fluid: number,
@@ -294,8 +364,8 @@ export function buildFuel(i: FuelInput): FuelPlan {
 	const firstWaterM = i.runAid.length ? i.runAid[0].atM : Math.min(F.runFirstWaterM, i.runM / 2);
 	runItem(
 		firstWaterM,
-		'Water at every aid station',
-		'2–3 sips, no more',
+		{ key: 'waterEveryAid' },
+		{ key: 'fewSips' },
 		0,
 		0,
 		fluidFor(runS),
@@ -309,20 +379,20 @@ export function buildFuel(i: FuelInput): FuelPlan {
 			if (!caffeineUsed && t >= F.runCaffeineAfterFraction * runS) {
 				runItem(
 					m,
-					'Caffeine gel',
-					`${P.caffeineGel.caffeineMg} mg caffeine`,
+					{ key: 'caffeineGel' },
+					{ key: 'caffeineMg', params: { mg: P.caffeineGel.caffeineMg } },
 					P.caffeineGel.carbsG,
 					P.caffeineGel.caffeineMg,
 					0,
 					false
 				);
 				caffeineUsed = true;
-			} else runItem(m, 'Gel', 'with water at the next aid station', P.gel.carbsG, 0, 0, false);
+			} else runItem(m, { key: 'gel' }, { key: 'withWaterNextAid' }, P.gel.carbsG, 0, 0, false);
 		}
 		runItem(
 			colaM,
-			'Cola from here to the finish',
-			'a few sips per aid station',
+			{ key: 'colaToFinish' },
+			{ key: 'sipsPerAid' },
 			P.cola.carbsG,
 			P.cola.caffeineMg,
 			0,
@@ -338,8 +408,8 @@ function item(
 	atS: number,
 	leg: FuelItem['leg'],
 	atM: number | null,
-	what: string,
-	note: string,
+	what: What,
+	note: Note,
 	carbsG: number,
 	caffeineMg: number,
 	fluidMl: number,
@@ -349,8 +419,10 @@ function item(
 		atS: Math.round(atS),
 		leg,
 		atM: atM === null ? null : Math.round(atM),
-		what,
-		note,
+		what: whatEn(what),
+		note: noteEn(note),
+		whatKey: what,
+		noteKey: note,
 		carbsG,
 		caffeineMg,
 		fluidMl,

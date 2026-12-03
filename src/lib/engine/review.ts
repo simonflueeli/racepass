@@ -11,8 +11,11 @@ import type {
 	AthleteInputs,
 	BikeSectionCompare,
 	Calibration,
+	CalibrationNoteKey,
+	CalibrationReasonKey,
 	CalibrationSuggestion,
 	Conditions,
+	EngineText,
 	Course,
 	LegCompare,
 	LegKey,
@@ -20,8 +23,15 @@ import type {
 	RacePlan,
 	RaceReview,
 	RaceSetup,
+	ReviewDetailKey,
+	ReviewHeadlineKey,
 	RunBlockCompare
 } from './types';
+
+type Params = Record<string, string | number>;
+type Key<K extends string> = EngineText<K>;
+const key = <K extends string>(k: K, params?: Params): Key<K> =>
+	params ? { key: k, params } : { key: k };
 
 const RV = config.review;
 const CB = config.calibration;
@@ -40,9 +50,12 @@ function clock(s: number): string {
 	return `${h ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`;
 }
 
+function wholeMinutes(s: number): number {
+	return Math.max(1, Math.round(Math.abs(s) / 60));
+}
+
 function minutes(s: number): string {
-	const m = Math.max(1, Math.round(Math.abs(s) / 60));
-	return `~${m} min`;
+	return `~${wholeMinutes(s)} min`;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -106,6 +119,8 @@ export function reviewRace(plan: Prediction | RacePlan, actual: ActualRace): Rac
 			bikeSections.push({
 				sectionIndex: s.sectionIndex,
 				label: s.label,
+				...(s.labelKey ? { labelKey: s.labelKey } : {}),
+				...(s.labelN ? { labelN: s.labelN } : {}),
 				loop: s.loop,
 				kind: s.kind,
 				plannedW,
@@ -146,41 +161,90 @@ export function reviewRace(plan: Prediction | RacePlan, actual: ActualRace): Rac
 	// ---- Verdict ----
 	const leg = (k: LegKey) => legs.find((l) => l.leg === k) as LegCompare;
 	let bikePart = '';
+	let bikeKey: Key<ReviewHeadlineKey> | null = null;
 	const bike = leg('bike');
 	if (climbsOverCap !== null && climbsOverCap > RV.climbOverCapTolerance) {
-		bikePart = `Bike: rode climbs ${Math.round(climbsOverCap * 100)}% over cap`;
+		const pct = Math.round(climbsOverCap * 100);
+		bikePart = `Bike: rode climbs ${pct}% over cap`;
+		bikeKey = key('bikeClimbsOverCap', { pct });
 	} else if (bikeOverPlan !== null && bikeOverPlan > RV.bikeOverPlanTolerance) {
-		bikePart = `Bike: rode ${Math.round(bikeOverPlan * 100)}% above planned power`;
+		const pct = Math.round(bikeOverPlan * 100);
+		bikePart = `Bike: rode ${pct}% above planned power`;
+		bikeKey = key('bikeAbovePower', { pct });
 	} else if (climbsOverCap !== null || bikeOverPlan !== null) {
 		bikePart = 'Bike: paced to plan';
+		bikeKey = key('bikePaced');
 	} else if (bike.deltaS !== null) {
-		bikePart =
-			Math.abs(bike.deltaS) < RV.legDeltaMinS
-				? 'Bike: on plan'
-				: `Bike: ${minutes(bike.deltaS)} ${bike.deltaS > 0 ? 'slower' : 'faster'} than plan`;
+		if (Math.abs(bike.deltaS) < RV.legDeltaMinS) {
+			bikePart = 'Bike: on plan';
+			bikeKey = key('bikeOnPlan');
+		} else {
+			bikePart = `Bike: ${minutes(bike.deltaS)} ${bike.deltaS > 0 ? 'slower' : 'faster'} than plan`;
+			bikeKey = key(bike.deltaS > 0 ? 'bikeSlower' : 'bikeFaster', {
+				min: wholeMinutes(bike.deltaS)
+			});
+		}
 	}
 
 	let runPart = '';
+	let runKey: ReviewHeadlineKey | null = null;
 	const run = leg('run');
 	if (run.deltaS !== null) {
-		if (run.deltaS >= RV.legDeltaMinS) runPart = `lost ${minutes(run.deltaS)} on the run`;
-		else if (run.deltaS <= -RV.legDeltaMinS) runPart = `gained ${minutes(run.deltaS)} on the run`;
-		else runPart = 'run on plan';
+		if (run.deltaS >= RV.legDeltaMinS) {
+			runPart = `lost ${minutes(run.deltaS)} on the run`;
+			runKey = 'runLost';
+		} else if (run.deltaS <= -RV.legDeltaMinS) {
+			runPart = `gained ${minutes(run.deltaS)} on the run`;
+			runKey = 'runGained';
+		} else {
+			runPart = 'run on plan';
+			runKey = 'runOnPlan';
+		}
 	}
 	const parts = [bikePart, runPart].filter(Boolean);
 	let headline = parts.join(', ');
-	if (!bikePart && runPart) headline = `Run: ${runPart.replace(/ on the run$/, '')}`;
-	if (!headline) headline = 'Not enough data for a verdict';
+	const headlineKeys: Key<ReviewHeadlineKey>[] = [];
+	const runMin: Params | undefined =
+		run.deltaS === null ? undefined : { min: wholeMinutes(run.deltaS) };
+	if (bikeKey) headlineKeys.push(bikeKey);
+	if (bikeKey && runKey)
+		headlineKeys.push(key(runKey, runKey === 'runOnPlan' ? undefined : runMin));
+	if (!bikePart && runPart) {
+		headline = `Run: ${runPart.replace(/ on the run$/, '')}`;
+		const only = {
+			runLost: 'runOnlyLost',
+			runGained: 'runOnlyGained',
+			runOnPlan: 'runOnlyOnPlan'
+		} as const;
+		headlineKeys.push(key(only[runKey!], runKey === 'runOnPlan' ? undefined : runMin));
+	}
+	if (!headline) {
+		headline = 'Not enough data for a verdict';
+		headlineKeys.push(key('noVerdict'));
+	}
 
 	const details: string[] = [];
+	const detailKeys: Key<ReviewDetailKey>[] = [];
+	const detail = (text: string, k: ReviewDetailKey, params?: Params) => {
+		details.push(text);
+		detailKeys.push(key(k, params));
+	};
 	const swim = leg('swim');
 	if (swim.deltaS !== null && Math.abs(swim.deltaS) >= 15) {
-		details.push(`Swim ${clock(swim.deltaS)} ${swim.deltaS > 0 ? 'slower' : 'faster'} than plan.`);
+		detail(
+			`Swim ${clock(swim.deltaS)} ${swim.deltaS > 0 ? 'slower' : 'faster'} than plan.`,
+			swim.deltaS > 0 ? 'swimSlower' : 'swimFaster',
+			{ time: clock(swim.deltaS) }
+		);
 	}
 	const t1 = leg('t1');
 	const t2 = leg('t2');
 	if (t1.deltaS !== null && t2.deltaS !== null && t1.deltaS + t2.deltaS > RV.transitionsDeltaMinS) {
-		details.push(`Transitions took ${clock(t1.deltaS + t2.deltaS)} longer than planned.`);
+		detail(
+			`Transitions took ${clock(t1.deltaS + t2.deltaS)} longer than planned.`,
+			'transitionsLonger',
+			{ time: clock(t1.deltaS + t2.deltaS) }
+		);
 	}
 	if (
 		bike.deltaS !== null &&
@@ -189,24 +253,25 @@ export function reviewRace(plan: Prediction | RacePlan, actual: ActualRace): Rac
 		bikePart !== 'Bike: on plan'
 	) {
 		if (Math.abs(bike.deltaS) >= RV.legDeltaMinS)
-			details.push(
-				`Bike split ${clock(bike.deltaS)} ${bike.deltaS > 0 ? 'slower' : 'faster'} than plan.`
+			detail(
+				`Bike split ${clock(bike.deltaS)} ${bike.deltaS > 0 ? 'slower' : 'faster'} than plan.`,
+				bike.deltaS > 0 ? 'bikeSplitSlower' : 'bikeSplitFaster',
+				{ time: clock(bike.deltaS) }
 			);
 	}
-	if (fadeKm !== null) details.push(`Run pace faded from km ${fadeKm}.`);
+	if (fadeKm !== null) detail(`Run pace faded from km ${fadeKm}.`, 'runFaded', { km: fadeKm });
 	const f = actual.fuel;
 	if (f) {
 		if (f.carbs === 'half' || f.carbs === 'little')
-			details.push(
-				'Fuel: you took in clearly less than planned; practise the plan in long sessions.'
+			detail(
+				'Fuel: you took in clearly less than planned; practise the plan in long sessions.',
+				'fuelTookLess'
 			);
-		if (f.stomach === 'bad' || f.stomach === 'mild')
-			details.push(
-				f.stomach === 'bad'
-					? 'Stomach trouble: try a lower carb rate or other products in training.'
-					: 'Mild stomach issues: test the same products in a long brick.'
-			);
-		if (f.fluid === 'less') details.push('You drank less than planned.');
+		if (f.stomach === 'bad')
+			detail('Stomach trouble: try a lower carb rate or other products in training.', 'stomachBad');
+		else if (f.stomach === 'mild')
+			detail('Mild stomach issues: test the same products in a long brick.', 'stomachMild');
+		if (f.fluid === 'less') detail('You drank less than planned.', 'drankLess');
 	}
 
 	return {
@@ -219,7 +284,9 @@ export function reviewRace(plan: Prediction | RacePlan, actual: ActualRace): Rac
 		climbsOverCap,
 		runFadeFromKm: fadeKm,
 		headline: headline.charAt(0).toUpperCase() + headline.slice(1),
-		details
+		details,
+		headlineKeys,
+		detailKeys
 	};
 }
 
@@ -240,7 +307,7 @@ export function calibrate(
 	actual: ActualRace
 ): Calibration {
 	const suggestions: CalibrationSuggestion[] = [];
-	const notes: string[] = [];
+	const notes: Notes = { text: [], keys: [] };
 	const review = reviewRace(plan, actual);
 	const a = actual.legs;
 
@@ -252,7 +319,11 @@ export function calibrate(
 		const implied = actualPace - add;
 		const [lo, hi] = CB.swimPaceBounds;
 		if (actualPace < lo || actualPace > hi) {
-			notes.push('Swim: the time does not fit the swim distance, so swim pace was left as is.');
+			note(
+				notes,
+				'Swim: the time does not fit the swim distance, so swim pace was left as is.',
+				'swimMismatch'
+			);
 		} else {
 			const step = clamp(
 				CB.blend * (implied - athlete.swimPaceSPer100m),
@@ -267,7 +338,10 @@ export function calibrate(
 					from: athlete.swimPaceSPer100m,
 					to,
 					implied: Math.round(implied * 10) / 10,
-					reason: `You swam ${clock(a.swimS - plan.swimS)} ${a.swimS > plan.swimS ? 'slower' : 'faster'} than planned.`
+					reason: `You swam ${clock(a.swimS - plan.swimS)} ${a.swimS > plan.swimS ? 'slower' : 'faster'} than planned.`,
+					reasonKey: key(a.swimS > plan.swimS ? 'swimSlower' : 'swimFaster', {
+						time: clock(a.swimS - plan.swimS)
+					})
 				});
 			}
 		}
@@ -280,9 +354,13 @@ export function calibrate(
 	const withPower = sections.filter((s) => s.avgW !== null && s.avgW > 0 && s.durationS > 0);
 	const powerT = withPower.reduce((s, x) => s + x.durationS, 0);
 	if (!sections.length || totalT <= 0) {
-		notes.push('Bike: no section data (upload a .FIT file with distance) to calibrate aero.');
+		note(
+			notes,
+			'Bike: no section data (upload a .FIT file with distance) to calibrate aero.',
+			'bikeNoSections'
+		);
 	} else if (powerT / totalT < CB.bikeMinPowerCoverage) {
-		notes.push('Bike: not enough power data to calibrate your aero drag.');
+		note(notes, 'Bike: not enough power data to calibrate your aero drag.', 'bikeNoPower');
 	} else {
 		const cond = setup.conditions ?? config.conditions.default;
 		const geo = new Map(bikeCourse.sections.map((s) => [s.index, s]));
@@ -321,7 +399,8 @@ export function calibrate(
 					reason:
 						implied < current
 							? 'At the power you rode, you were faster than the model expected: your setup is more aero.'
-							: 'At the power you rode, you were slower than the model expected: more drag (position, wind, road) than assumed.'
+							: 'At the power you rode, you were slower than the model expected: more drag (position, wind, road) than assumed.',
+					reasonKey: key(implied < current ? 'bikeMoreAero' : 'bikeMoreDrag')
 				});
 			}
 		}
@@ -336,8 +415,10 @@ export function calibrate(
 		const step = clamp(CB.blend * (implied - athlete.runThresholdSPerKm), -maxStep, maxStep);
 		const to = Math.round(athlete.runThresholdSPerKm + step);
 		if (step > 0 && overpaced && CB.runOverpacedGuard) {
-			notes.push(
-				'Run: slower than planned after over-paced climbs, so your run threshold stays the same.'
+			note(
+				notes,
+				'Run: slower than planned after over-paced climbs, so your run threshold stays the same.',
+				'runOverpaced'
 			);
 		} else if (Math.abs(to - athlete.runThresholdSPerKm) >= CB.runMinChangeS) {
 			suggestions.push({
@@ -346,7 +427,10 @@ export function calibrate(
 				from: athlete.runThresholdSPerKm,
 				to,
 				implied: Math.round(implied),
-				reason: `You ran ${clock(a.runS - plan.runS)} ${a.runS > plan.runS ? 'slower' : 'faster'} than planned.`
+				reason: `You ran ${clock(a.runS - plan.runS)} ${a.runS > plan.runS ? 'slower' : 'faster'} than planned.`,
+				reasonKey: key(a.runS > plan.runS ? 'runSlower' : 'runFaster', {
+					time: clock(a.runS - plan.runS)
+				})
 			});
 		}
 	}
@@ -355,8 +439,21 @@ export function calibrate(
 	runSplitSuggestion(plan, athlete, actual, review, suggestions, notes);
 	ftpSuggestion(bikeCourse, setup, athlete, actual, powerT, totalT, suggestions, notes);
 
-	return { suggestions, notes };
+	return { suggestions, notes: notes.text, noteKeys: notes.keys };
 }
+
+/** Calibration notes as English text plus keys (kept in step). */
+interface Notes {
+	text: string[];
+	keys: Key<CalibrationNoteKey>[];
+}
+
+function note(n: Notes, text: string, k: CalibrationNoteKey): void {
+	n.text.push(text);
+	n.keys.push(key(k));
+}
+
+const pctN = (v: number) => Math.round(Math.abs(v) * 100);
 
 const round3 = (v: number) => Math.round(v * 1000) / 1000;
 const pct = (v: number) => `${Math.round(Math.abs(v) * 100)}%`;
@@ -374,7 +471,7 @@ function fuelSuggestions(
 	athlete: AthleteInputs,
 	actual: ActualRace,
 	suggestions: CalibrationSuggestion[],
-	notes: string[]
+	notes: Notes
 ): void {
 	const f = actual.fuel;
 	if (!f) return;
@@ -384,21 +481,31 @@ function fuelSuggestions(
 	const highIntake = f.carbs === 'all' || f.carbs === 'most';
 	let carbsTo = carbs;
 	let carbsReason = '';
+	let carbsKey: Key<CalibrationReasonKey> | undefined;
 	if (trouble && highIntake) {
 		const step = f.stomach === 'bad' ? CB.carbsStepBad : CB.carbsStepMild;
 		carbsTo = round3(clamp(carbs - step, CB.carbsFactorMin, CB.carbsFactorMax));
 		carbsReason = `Stomach trouble after taking in ${f.carbs === 'all' ? 'all' : 'most'} of the plan: ${pct(carbsTo - carbs)} fewer carbs per hour. Train your gut: practise race fuelling in long rides and build back up.`;
+		carbsKey = key('carbsDown', {
+			intake: f.carbs === 'all' ? 'all' : 'most',
+			pct: pctN(carbsTo - carbs)
+		});
 		if (carbsTo === carbs)
-			notes.push(
-				'Fuel: your carb rate is already at the lowest step; train your gut or try other products.'
+			note(
+				notes,
+				'Fuel: your carb rate is already at the lowest step; train your gut or try other products.',
+				'carbsAtLowest'
 			);
 	} else if (trouble) {
-		notes.push(
-			'Fuel: stomach trouble with little taken in, so the carb rate stays; test other products in training.'
+		note(
+			notes,
+			'Fuel: stomach trouble with little taken in, so the carb rate stays; test other products in training.',
+			'stomachLittleTaken'
 		);
 	} else if (f.stomach === 'none' && f.carbs === 'all' && carbs < 1) {
 		carbsTo = round3(clamp(carbs + CB.carbsStepUp, CB.carbsFactorMin, CB.carbsFactorMax));
 		carbsReason = `No stomach trouble with the full plan: carbs per hour ${pct(carbsTo - carbs)} back up.`;
+		carbsKey = key('carbsUp', { pct: pctN(carbsTo - carbs) });
 	}
 	if (carbsTo !== carbs) {
 		suggestions.push({
@@ -407,7 +514,8 @@ function fuelSuggestions(
 			from: carbs,
 			to: carbsTo,
 			implied: carbsTo,
-			reason: carbsReason
+			reason: carbsReason,
+			...(carbsKey ? { reasonKey: carbsKey } : {})
 		});
 	}
 
@@ -417,6 +525,7 @@ function fuelSuggestions(
 	const hot = hottest >= CB.fluidHotC;
 	let fluidTo = fluid;
 	let fluidReason = '';
+	let fluidKey: Key<CalibrationReasonKey> | undefined;
 	if (f.fluid === 'more' && hot) {
 		fluidTo = round3(clamp(fluid + CB.fluidStep, CB.fluidFactorMin, CB.fluidFactorMax));
 		if (
@@ -424,17 +533,25 @@ function fuelSuggestions(
 			fluidRateMlPerH(athlete.sweatLPerH, hottest, fluid)
 		) {
 			fluidTo = fluid;
-			notes.push(
-				'Fuel: you drank more than planned in the heat, but your plan already drinks your full sweat rate (or 800 ml/h); measure your sweat rate in the heat.'
+			note(
+				notes,
+				'Fuel: you drank more than planned in the heat, but your plan already drinks your full sweat rate (or 800 ml/h); measure your sweat rate in the heat.',
+				'fluidAtMax'
 			);
 		} else {
 			fluidReason = `You drank more than planned at ${Math.round(hottest)} °C: ${pct(fluidTo - fluid)} more fluid per hour in the heat (never above your sweat rate).`;
+			fluidKey = key('fluidUp', { tempC: Math.round(hottest), pct: pctN(fluidTo - fluid) });
 		}
 	} else if (f.fluid === 'more') {
-		notes.push('Fuel: you drank more than planned in mild weather, so fluid stays as planned.');
+		note(
+			notes,
+			'Fuel: you drank more than planned in mild weather, so fluid stays as planned.',
+			'fluidMild'
+		);
 	} else if (f.fluid === 'less' && !hot && fluid > 1) {
 		fluidTo = round3(Math.max(1, fluid - CB.fluidStep));
 		fluidReason = `You drank less than planned in mild weather: fluid per hour ${pct(fluidTo - fluid)} back down.`;
+		fluidKey = key('fluidDown', { pct: pctN(fluidTo - fluid) });
 	}
 	if (fluidTo !== fluid) {
 		suggestions.push({
@@ -443,7 +560,8 @@ function fuelSuggestions(
 			from: fluid,
 			to: fluidTo,
 			implied: fluidTo,
-			reason: fluidReason
+			reason: fluidReason,
+			...(fluidKey ? { reasonKey: fluidKey } : {})
 		});
 	}
 }
@@ -460,7 +578,7 @@ function runSplitSuggestion(
 	actual: ActualRace,
 	review: RaceReview,
 	suggestions: CalibrationSuggestion[],
-	notes: string[]
+	notes: Notes
 ): void {
 	if (!isFull(plan) || !plan.run.blocks.length) return;
 	const kmPaces = actual.run.kmPaces;
@@ -475,6 +593,7 @@ function runSplitSuggestion(
 	const fadeKm = review.runFadeFromKm;
 	let to = current;
 	let reason = '';
+	let reasonKey: Key<CalibrationReasonKey> | undefined;
 	if (fadeKm !== null) {
 		let ratio = 0;
 		for (let k = fadeKm - 1; k < kmPaces.length; k++) ratio += kmPaces[k] / plannedAt(k);
@@ -494,13 +613,23 @@ function runSplitSuggestion(
 				? 'after a fast first block'
 				: '';
 		reason = `Your run faded from km ${fadeKm}${cause ? ` ${cause}` : ''} (${pct(fade)} slower than planned): hold back longer and easier early on.`;
+		reasonKey = key('runFaded', {
+			km: fadeKm,
+			cause: overpaced ? 'climbs' : fastStart ? 'fastStart' : 'none',
+			pct: pctN(fade)
+		});
 		if (to === current)
-			notes.push('Run: you faded again, but the hold back is already at its most conservative.');
+			note(
+				notes,
+				'Run: you faded again, but the hold back is already at its most conservative.',
+				'holdBackAtMax'
+			);
 	} else if (current > 0) {
 		const last = review.runBlocks[review.runBlocks.length - 1];
 		if (last?.deltaSPerKm != null && last.deltaSPerKm <= 0) {
 			to = round3(Math.max(0, current - CB.holdBackRelaxStep));
 			reason = 'No fade and a strong finish: a little less hold back early on.';
+			reasonKey = key('holdBackLess');
 		}
 	}
 	if (to !== current) {
@@ -510,7 +639,8 @@ function runSplitSuggestion(
 			from: current,
 			to,
 			implied: to,
-			reason
+			reason,
+			...(reasonKey ? { reasonKey } : {})
 		});
 	}
 }
@@ -528,15 +658,17 @@ function ftpSuggestion(
 	powerT: number,
 	totalT: number,
 	suggestions: CalibrationSuggestion[],
-	notes: string[]
+	notes: Notes
 ): void {
 	if (athlete.ftpW !== null && athlete.ftpW > 0) return;
 	const np = actual.bike.npW;
 	const bikeS = actual.legs.bikeS ?? totalT;
 	const coverage = totalT > 0 ? powerT / totalT : 0;
 	if (!np || np <= 0 || coverage < CB.bikeMinPowerCoverage || bikeS < CB.ftpMinBikeS) {
-		notes.push(
-			'FTP: needs a race file with power; heart rate and speed alone cannot estimate it reliably.'
+		note(
+			notes,
+			'FTP: needs a race file with power; heart rate and speed alone cannot estimate it reliably.',
+			'ftpNeedsPower'
 		);
 		return;
 	}
@@ -551,6 +683,7 @@ function ftpSuggestion(
 		from: null,
 		to,
 		implied: Math.round(implied),
-		reason: `Estimate: NP ${Math.round(np)} W at an assumed race intensity of ${assumedIf.toFixed(2)} × FTP. Confirm it with an FTP test.`
+		reason: `Estimate: NP ${Math.round(np)} W at an assumed race intensity of ${assumedIf.toFixed(2)} × FTP. Confirm it with an FTP test.`,
+		reasonKey: key('ftpEstimate', { np: Math.round(np), if: assumedIf })
 	});
 }

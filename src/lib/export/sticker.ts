@@ -5,6 +5,8 @@
  * course needs more strips than fit, so nothing is ever drawn outside the printable area.
  */
 import { formatDuration, formatDate, formatPace } from '#lib/format.ts';
+import { m } from '#lib/i18n/index.ts';
+import { runBlockLabel } from '#lib/i18n/engine-text.ts';
 import { Builder, COLORS, allocWidths, roundedRectPath, type Measure, type Page } from './draw.ts';
 import {
 	bikeSticker,
@@ -164,8 +166,8 @@ export function chunkCells(
 	last[last.length - 1] = {
 		km: `+${hidden}`,
 		kind: 'flat',
-		value: { text: 'MORE', accent: false },
-		cue: 'See plan PDF',
+		value: { text: m.sticker_more(), accent: false },
+		cue: m.sticker_see_pdf(),
 		weight: last[last.length - 1].weight
 	};
 	return { strips: kept, hidden };
@@ -179,7 +181,7 @@ export function chipRows(chips: FuelChip[], perRow: number, maxRows: number): Fu
 		const keep = list.slice(0, max - 1);
 		list = [
 			...keep,
-			{ km: `+${list.length - keep.length}`, text: 'more in the plan PDF', aid: false }
+			{ km: `+${list.length - keep.length}`, text: m.sticker_more_in_pdf(), aid: false }
 		];
 	}
 	const rows: FuelChip[][] = [];
@@ -225,8 +227,8 @@ function bikeItem(d: ExportPlan): Item {
 	const power = hasPower(d.plan);
 	const label =
 		(strips.length > 1
-			? `Top tube · ${strips.length} strips, ${w} × ${sh} mm each`
-			: `Top tube · ${w} × ${sh} mm`) + (rows.length ? ' · fuel cues by km' : '');
+			? m.sticker_top_tube_strips({ n: strips.length, w, h: sh })
+			: m.sticker_top_tube({ w, h: sh })) + (rows.length ? ` · ${m.sticker_fuel_cues()}` : '');
 
 	return {
 		label,
@@ -242,8 +244,10 @@ function bikeItem(d: ExportPlan): Item {
 				cellText(b, x, sy, BIKE_HEAD_W, sh, {
 					top:
 						strips.length > 1
-							? `BIKE · ${si + 1}/${strips.length}`
-							: `BIKE · ${s.loops} ${s.loops === 1 ? 'LOOP' : 'LOOPS'}`,
+							? m.sticker_bike_strip({ i: si + 1, n: strips.length })
+							: s.loops === 1
+								? m.sticker_bike_loop({ n: s.loops })
+								: m.sticker_bike_loops({ n: s.loops }),
 					big: s.headline.value,
 					unit: s.headline.unit,
 					bottom: s.carbsLine,
@@ -274,9 +278,12 @@ function bikeItem(d: ExportPlan): Item {
 					b.path(roundedRectPath(cx, sy, loopW, sh, [0, 1.5, 1.5, 0]), { fill: COLORS.ground });
 					b.line(cx, sy, cx, sy + sh, ink, BORDER);
 					cellText(b, cx, sy, loopW, sh, {
-						top: s.repeatLoops === 1 ? 'LOOP 2' : `LOOPS 2–${s.repeatLoops + 1}`,
-						big: 'SAME',
-						bottom: power ? '−5 W if HR ↑' : 'Ease if HR ↑',
+						top:
+							s.repeatLoops === 1
+								? m.sticker_loop_2()
+								: m.sticker_loops_2_n({ n: s.repeatLoops + 1 }),
+						big: m.sticker_same(),
+						bottom: power ? m.sticker_hr_power() : m.sticker_hr_ease(),
 						bigSize: 7.5
 					});
 				}
@@ -297,16 +304,16 @@ function runItem(d: ExportPlan): Item {
 	const rows = chipRows(fuelChips(d.plan.fuel.items, 'run'), RUN_CHIPS_PER_ROW, 2);
 	const headW = 26;
 	return {
-		label: `Run · race belt or forearm · ${w} × ${bh} mm`,
+		label: m.sticker_run_label({ w, h: bh }),
 		w,
 		h: bh + chipsHeight(rows.length),
 		draw(b, x, y) {
 			stickerFrame(b, x, y, w, bh);
 			b.path(roundedRectPath(x, y, headW, bh, [1.5, 0, 0, 1.5]), { fill: ink });
 			cellText(b, x, y, headW, bh, {
-				top: `RUN ${km1(d.distances.runM)}`,
+				top: m.sticker_run_head({ km: km1(d.distances.runM) }),
 				big: legTimes(d.plan).run,
-				bottom: `${formatPace(run.avgPaceSPerKm)} avg`,
+				bottom: m.sticker_pace_avg({ pace: formatPace(run.avgPaceSPerKm) }),
 				bigSize: 9,
 				fg: COLORS.white,
 				topFg: COLORS.accentSoft
@@ -321,9 +328,9 @@ function runItem(d: ExportPlan): Item {
 				}
 				if (i > 0) b.line(cx, y, cx, y + bh, ink, BORDER);
 				cellText(b, cx, y, cw, bh, {
-					top: `${i === 0 ? 'KM ' : ''}${km(bl.startM)}–${km(bl.endM)}`,
+					top: `${i === 0 ? m.sticker_km_prefix() : ''}${km(bl.startM)}–${km(bl.endM)}`,
 					big: formatPace(bl.paceSPerKm),
-					bottom: bl.label,
+					bottom: runBlockLabel(bl.label),
 					bigSize: 10
 				});
 			});
@@ -337,13 +344,13 @@ function stemItem(d: ExportPlan): Item {
 	const { w, h } = STICKER.stem;
 	const legs = legTimes(d.plan);
 	return {
-		label: `Stem · ${w} × ${h} mm`,
+		label: m.sticker_stem_label({ w, h }),
 		w,
 		h,
 		draw(b, x, y) {
 			stickerFrame(b, x, y, w, h, 2.5);
 			const pad = 3.2;
-			b.text({ x: x + pad, y: y + 6.5, text: 'TARGET', size: 2.9, face: 'bold' });
+			b.text({ x: x + pad, y: y + 6.5, text: m.sticker_target_caps(), size: 2.9, face: 'bold' });
 			b.text({
 				x: x + pad,
 				y: y + 27,
@@ -370,13 +377,13 @@ function stemItem(d: ExportPlan): Item {
 	};
 }
 
-const T1_LIST = ['Helmet on first', 'Bottles full', 'Glasses', 'Shoes on bike'];
-const T2_LIST = ['Rack bike first', 'Helmet off', 'Shoes, cap, belt', 'Gel in pocket'];
+const T1_LIST = () => [m.sticker_t1_1(), m.sticker_t1_2(), m.sticker_t1_3(), m.sticker_t1_4()];
+const T2_LIST = () => [m.sticker_t2_1(), m.sticker_t2_2(), m.sticker_t2_3(), m.sticker_t2_4()];
 
 function lidItem(which: 'T1' | 'T2', seconds: number, list: string[]): Item {
 	const { w, h } = STICKER.lid;
 	return {
-		label: `Transition box lid · ${which} · ${w} × ${h} mm`,
+		label: m.sticker_lid_label({ which, w, h }),
 		w,
 		h,
 		draw(b, x, y) {
@@ -423,14 +430,14 @@ function cutLine(b: Builder, x1: number, y: number, x2: number) {
 function sheetHeader(b: Builder, d: ExportPlan, first: boolean): number {
 	const { width } = A4_LANDSCAPE;
 	const right = width - MARGIN;
-	const meta = ['Pacecard sticker sheet', d.race.name, formatDate(d.race.date)]
+	const meta = [m.sticker_sheet_title(), d.race.name, formatDate(d.race.date)]
 		.filter(Boolean)
 		.join(' · ');
 	if (!first) {
 		b.text({
 			x: MARGIN,
 			y: MARGIN + 4,
-			text: `${meta} · continued`,
+			text: `${meta} · ${m.sticker_continued()}`,
 			size: 3,
 			face: 'semi',
 			fill: COLORS.muted,
@@ -448,7 +455,7 @@ function sheetHeader(b: Builder, d: ExportPlan, first: boolean): number {
 		fill: COLORS.muted,
 		maxW: 190
 	});
-	const target = `target ${formatDuration(d.plan.totalS)}`;
+	const target = m.sticker_target({ time: formatDuration(d.plan.totalS) });
 	b.text({
 		x: MARGIN,
 		y: MARGIN + 14,
@@ -462,7 +469,7 @@ function sheetHeader(b: Builder, d: ExportPlan, first: boolean): number {
 	b.text({
 		x: right,
 		y: MARGIN + 8,
-		text: 'Print at 100% on waterproof vinyl.',
+		text: m.sticker_print_100(),
 		size: 2.9,
 		fill: COLORS.muted,
 		anchor: 'end'
@@ -470,7 +477,7 @@ function sheetHeader(b: Builder, d: ExportPlan, first: boolean): number {
 	b.text({
 		x: right,
 		y: MARGIN + 12.5,
-		text: 'Cut along the dashed lines.',
+		text: m.sticker_cut(),
 		size: 2.9,
 		fill: COLORS.muted,
 		anchor: 'end'
@@ -504,8 +511,8 @@ export function stickerItems(d: ExportPlan): Item[] {
 		bikeItem(d),
 		runItem(d),
 		stemItem(d),
-		lidItem('T1', d.plan.t1S, T1_LIST),
-		lidItem('T2', d.plan.t2S, T2_LIST)
+		lidItem('T1', d.plan.t1S, T1_LIST()),
+		lidItem('T2', d.plan.t2S, T2_LIST())
 	];
 }
 

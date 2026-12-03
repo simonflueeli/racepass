@@ -14,7 +14,8 @@ Done: M0 scaffold, landing, M1 engine, M2 free flow, M3 accounts, M4 Stripe + fu
 M5 exports + cheer link + PWA offline, launch hardening (CSP, error ids, legal drafts, self-hosted
 fonts), M6 race-week weather, M7 post-race review + calibration (engine 1.2.0), M7 follow-ups (fuel/run-split learning, FTP
 estimate, up to 3 kept .FIT files, lazy FIT chunk out of the precache, post-race nudge email;
-engine 1.3.0, migration 0004). Next: backlog
+engine 1.3.0, migration 0004), English + German (Paraglide, engine 1.3.1 text keys,
+migration 0006). Next: backlog
 polish. Owner tasks: see `docs/backlog.md`.
 The engine contract is `src/lib/engine/types.ts` + the signatures in `src/lib/engine/index.ts`:
 change it only on purpose, since UI and server code depend on it.
@@ -24,7 +25,10 @@ change it only on purpose, since UI and server code depend on it.
 - Free tier shows finish time, likely range AND leg splits (swim/T1/bike/T2/run), as the landing
   page pricing says. Per-section targets, fuel, cheer link and exports are paid.
 - MVP supports all distance types (sprint, olympic, 70.3, full, custom); marketing focuses on 70.3/full.
-- English only for MVP; keep copy in components simple to translate later.
+- English and German. Marketing pages have the locale in the URL (`/`, `/de`, `/de/privacy`);
+  the app uses `user.locale` → cookie `pc_locale` → Accept-Language. German uses "du" and ß
+  (Swiss "ss" spelling is a backlog item). Emails go out in the recipient's language, the
+  cheer page and .ics in the athlete's.
 - Prices in EUR and CHF: Switzerland/Liechtenstein default to CHF (Cloudflare country), everyone else EUR, with a
   switch on `/pass` and the landing pricing (cookie `pc_currency`). Display amounts live in `src/lib/currency.ts`;
   the charge is the per-currency Stripe Price id chosen server-side (`src/lib/server/currency.ts`).
@@ -80,5 +84,15 @@ change it only on purpose, since UI and server code depend on it.
   The post-race nudge (`src/lib/server/review-nudge.ts`) runs in the weather cron route after the
   weather job with the remaining budget; e2e uses `POST /api/dev/review-nudge`. Unsubscribe links
   are per kind (`unsubscribeUrl(..., 'review')` adds `k=review`; weather links have no `k`).
+- Copy (i18n): never hard-code user-facing text. Add the key to BOTH `messages/en.json` and
+  `messages/de.json` (same `{placeholders}`), then use `m.key()` with `m` imported from
+  `#lib/i18n/index.ts` (alias `{ m as i18n }` where `m` is taken). `npm run i18n:check` (also in
+  `npm run check` and the tests) fails on missing, extra or unused keys. Plurals: separate
+  `_one` / `_n` keys. Numbers and dates only via `#lib/format.ts` (Intl per locale). For another
+  person's language (emails, cheer page) wrap the rendering in `withLocale(locale, () => …)`.
+  Marketing links: `resolve('/[[lang=locale]]/terms', { lang: langParam() })`.
+  Engine text: the engine stays English; new output strings get a stable key + params next to
+  the English string (`EngineText`) and a translator in `src/lib/i18n/engine-text.ts` with the
+  English fallback (stored plans without keys must still render).
 - Design tokens: ground #F3F3EF, ink #0E1116, accent #FF5A1F, swim #2F6BFF, muted text #5C6170,
   borders #E4E4DE; fonts Inter (text) and Archivo at 72% stretch (numbers, headings).

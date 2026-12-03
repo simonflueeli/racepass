@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { goto, invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
@@ -25,7 +26,7 @@
 	}
 </script>
 
-<svelte:head><title>Review · {data.race.name} · Pacecard</title></svelte:head>
+<svelte:head><title>{m.tabs_review()} · {data.race.name} · Pacecard</title></svelte:head>
 
 {#if data.locked}
 	<LockedPlan {data} what="race review">
@@ -34,12 +35,12 @@
 				class="mx-4 mb-8 rounded-[20px] border border-line bg-card p-4"
 				data-testid="saved-review"
 			>
-				<h2 class="text-[11px] font-bold tracking-[0.06em] uppercase">Your saved race data</h2>
+				<h2 class="text-[11px] font-bold tracking-[0.06em] uppercase">{m.rv_saved_h()}</h2>
 				<p class="mt-2 text-sm leading-[1.45]">
 					{data.saved.source === 'fit'
-						? `${data.saved.fileName ?? 'Your activity'} is still stored in your account.`
-						: 'Your splits are still stored in your account.'}
-					You can download or delete it at any time.
+						? m.rv_saved_file({ file: data.saved.fileName ?? m.rv_your_activity() })
+						: m.rv_saved_splits()}
+					{m.rv_saved_any_time()}
 				</p>
 				{#each data.saved.files as f (f.slot)}
 					<a
@@ -47,27 +48,30 @@
 						download
 						class="mt-3 flex h-11 items-center justify-center rounded-2xl border border-line bg-card text-sm font-semibold text-ink no-underline"
 					>
-						Download {data.saved.files.length > 1 ? (f.fileName ?? `file ${f.slot}`) : '.FIT file'}
+						{m.rv_download({
+							what:
+								data.saved.files.length > 1
+									? (f.fileName ?? m.rv_file_n({ n: f.slot }))
+									: m.rv_fit_file()
+						})}
 					</a>
 				{/each}
 				{#if confirmDelete}
-					<p class="mt-3 px-1 text-sm">
-						Delete this review and any kept files? This cannot be undone.
-					</p>
+					<p class="mt-3 px-1 text-sm">{m.rv_delete_ask()}</p>
 					<div class="mt-2 grid grid-cols-2 gap-2.5">
 						<button
 							type="button"
 							onclick={() => (confirmDelete = false)}
 							class="h-11 rounded-2xl border border-line bg-card text-sm font-bold"
 						>
-							Keep it
+							{m.race_delete_keep()}
 						</button>
 						<button
 							type="button"
 							onclick={removeReview}
 							class="h-11 rounded-2xl bg-[#B42318] text-sm font-bold text-white"
 						>
-							Yes, delete
+							{m.rv_delete_yes()}
 						</button>
 					</div>
 				{:else}
@@ -76,7 +80,7 @@
 						onclick={() => (confirmDelete = true)}
 						class="mt-2 h-11 w-full rounded-2xl text-sm font-semibold text-[#B42318] underline"
 					>
-						Delete review
+						{m.rv_delete()}
 					</button>
 				{/if}
 			</section>
@@ -87,7 +91,10 @@
 		<PlanTabs raceId={data.race.id} active="review" />
 		<AppShell wide>
 			<div class="lg:hidden">
-				<AppHeader backHref={resolve('/races/[id]', { id: data.race.id })} backLabel="Back to race">
+				<AppHeader
+					backHref={resolve('/races/[id]', { id: data.race.id })}
+					backLabel={m.back_to_race()}
+				>
 					{#snippet right()}
 						{#if data.result}
 							<span
@@ -108,8 +115,8 @@
 									<path d="M5 12l5 5 9-10" />
 								</svg>
 								{data.result.source === 'fit'
-									? `${data.result.fileName ?? 'File'} imported`.slice(0, 40)
-									: 'Splits entered'}
+									? m.rv_imported({ file: data.result.fileName ?? m.rv_file() }).slice(0, 40)
+									: m.rv_splits_entered()}
 							</span>
 						{/if}
 					{/snippet}
@@ -118,7 +125,7 @@
 
 			{#if !data.result || replacing || !data.open}
 				<div class="px-6 pt-1 lg:px-8 lg:pt-8">
-					<h1 class="num text-[44px] leading-[0.95] font-extrabold uppercase">Race review</h1>
+					<h1 class="num text-[44px] leading-[0.95] font-extrabold uppercase">{m.race_review()}</h1>
 					<p class="mt-2 text-sm text-muted">{data.race.name}</p>
 				</div>
 			{:else}
@@ -130,23 +137,21 @@
 					class="mx-4 mt-4 rounded-[20px] border border-line bg-card p-4 lg:mx-8 lg:max-w-[560px]"
 					data-testid="review-not-yet"
 				>
-					<h2 class="text-[11px] font-bold tracking-[0.06em] uppercase">After the race</h2>
+					<h2 class="text-[11px] font-bold tracking-[0.06em] uppercase">{m.rv_after_race()}</h2>
 					{#if data.race.date}
 						<p class="mt-2 text-sm leading-[1.45]">
-							Your review unlocks after the race. From race day ({formatDate(data.race.date)}) you
-							can add the .FIT file from your watch, or type your splits, and see plan vs actual for
-							every leg and bike section.
+							{m.rv_unlocks_from({ date: formatDate(data.race.date) })}
 						</p>
 					{:else}
 						<p class="mt-2 text-sm leading-[1.45]">
-							Your review unlocks after the race. Add the race date on the race page first.
+							{m.rv_unlocks_no_date()}
 						</p>
 					{/if}
 					<a
 						href={resolve('/races/[id]', { id: data.race.id })}
 						class="mt-3 flex h-12 items-center justify-center rounded-2xl border border-ink text-sm font-bold no-underline"
 					>
-						Back to race
+						{m.back_to_race()}
 					</a>
 				</section>
 			{:else if !data.result || replacing}
@@ -175,7 +180,7 @@
 						onclick={() => goto(resolve('/plan/new'))}
 						class="flex h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-accent text-[15px] font-bold text-ink"
 					>
-						Plan your next race
+						{m.rv_plan_next()}
 					</button>
 					<div class="grid grid-cols-2 gap-2.5">
 						<button
@@ -183,34 +188,32 @@
 							onclick={() => (replacing = true)}
 							class="h-11 rounded-2xl border border-line bg-card text-sm font-semibold"
 						>
-							Replace
+							{m.rv_replace()}
 						</button>
 						<button
 							type="button"
 							onclick={() => (confirmDelete = true)}
 							class="h-11 rounded-2xl text-sm font-semibold text-[#B42318] underline"
 						>
-							Delete review
+							{m.rv_delete()}
 						</button>
 					</div>
 					{#if confirmDelete}
-						<p class="px-1 text-sm">
-							Delete this review and any kept files? This cannot be undone.
-						</p>
+						<p class="px-1 text-sm">{m.rv_delete_ask()}</p>
 						<div class="grid grid-cols-2 gap-2.5">
 							<button
 								type="button"
 								onclick={() => (confirmDelete = false)}
 								class="h-11 rounded-2xl border border-line bg-card text-sm font-bold"
 							>
-								Keep it
+								{m.race_delete_keep()}
 							</button>
 							<button
 								type="button"
 								onclick={removeReview}
 								class="h-11 rounded-2xl bg-[#B42318] text-sm font-bold text-white"
 							>
-								Yes, delete
+								{m.rv_delete_yes()}
 							</button>
 						</div>
 					{/if}

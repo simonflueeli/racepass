@@ -36,6 +36,13 @@
       "when": 1796301709408,
       "tag": "0004_m9_review_followups",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796314177831,
+      "tag": "0006_i18n_locale",
+      "breakpoints": true
     }
   ]
 }

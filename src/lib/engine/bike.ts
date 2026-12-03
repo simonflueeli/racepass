@@ -1,5 +1,13 @@
 import { config, type DistanceCategory } from './config';
-import type { AthleteInputs, BikeSectionPlan, Conditions, Course, Section } from './types';
+import type {
+	AthleteInputs,
+	BikeCueKey,
+	BikeSectionPlan,
+	Conditions,
+	Course,
+	EngineText,
+	Section
+} from './types';
 
 const B = config.bike;
 const RAD = Math.PI / 180;
@@ -233,6 +241,8 @@ export function simulateBike(
 			loop: s.loop,
 			kind: s.kind,
 			label: s.label,
+			...(s.labelKey ? { labelKey: s.labelKey } : {}),
+			...(s.labelN ? { labelN: s.labelN } : {}),
 			startM: s.startM,
 			endM: s.endM,
 			avgGrade: s.avgGrade,
@@ -241,7 +251,7 @@ export function simulateBike(
 			mode: pc.mode,
 			speedKmh,
 			durationS,
-			cue: cueFor(s, pc, i, course, hasPower, speedKmh, headwind)
+			...cueFor(s, pc, i, course, hasPower, speedKmh, headwind)
 		};
 	});
 
@@ -279,6 +289,10 @@ export function normalizedPower(segP: Float64Array, segT: Float64Array): number 
 	return count ? Math.pow(acc / count, 0.25) : 0;
 }
 
+/**
+ * Coaching cue as parts (keys for the UI) and as the English text: the parts joined with ". ",
+ * except ", " before `headwind`.
+ */
 function cueFor(
 	s: Section,
 	pc: SectionPacing,
@@ -287,30 +301,57 @@ function cueFor(
 	hasPower: boolean,
 	speedKmh: number,
 	headwindMS: number
-): string {
+): { cue: string; cueParts: EngineText<BikeCueKey>[] } {
 	const aid = course.aidStations.find((a) => a.atM >= s.startM && a.atM < s.endM);
 	const lastSection = i === course.sections.length - 1;
-	const kmh = `${Math.round(speedKmh)} km/h`;
-	let cue: string;
-	if (s.kind === 'climb') {
-		cue = s.avgGrade >= 0.05 ? "Seated, don't chase riders" : 'Short, stay aero where you can';
-		if (headwindMS > config.bike.headwindCapMinMS) cue += ', headwind';
-		if (!hasPower) cue = `Easy gear, breathe steady. ${cue}`;
-	} else if (s.kind === 'descent') {
-		cue = 'Spin, recover, eat at the bottom';
-	} else if (pc.isRunIn) {
-		cue = lastSection ? 'Ease off, spin up for T2' : 'Smooth, eat and drink before the next loop';
-	} else if (s.kind === 'rolling') {
-		cue = 'Smooth over the tops';
-	} else if (i === 0) {
-		cue = 'Settle, water only first 10 min';
-	} else {
-		cue = 'Stay aero, steady pressure';
-	}
+	const parts: EngineText<BikeCueKey>[] = [];
 	if (s.loop > 1 && course.sections[i - 1]?.loop !== s.loop) {
-		cue = `Loop ${s.loop}: same targets, −5 W if HR drifts. ${cue}`;
+		parts.push({ key: 'loopRepeat', params: { loop: s.loop } });
 	}
-	if (aid) cue += `. ${aid.label} at km ${Math.round(aid.atM / 1000)}`;
-	if (!hasPower && s.kind !== 'descent') cue += `. No power meter: hold about ${kmh}`;
-	return cue;
+	if (s.kind === 'climb') {
+		if (!hasPower) parts.push({ key: 'easyGear' });
+		parts.push({ key: s.avgGrade >= 0.05 ? 'seatedNoChase' : 'shortStayAero' });
+		if (headwindMS > config.bike.headwindCapMinMS) parts.push({ key: 'headwind' });
+	} else if (s.kind === 'descent') {
+		parts.push({ key: 'spinRecoverEat' });
+	} else if (pc.isRunIn) {
+		parts.push({ key: lastSection ? 'easeOffT2' : 'smoothEatBeforeLoop' });
+	} else if (s.kind === 'rolling') {
+		parts.push({ key: 'smoothOverTops' });
+	} else if (i === 0) {
+		parts.push({ key: 'settleWaterOnly' });
+	} else {
+		parts.push({ key: 'stayAeroSteady' });
+	}
+	if (aid) {
+		parts.push({ key: 'aidAt', params: { label: aid.label, km: Math.round(aid.atM / 1000) } });
+	}
+	if (!hasPower && s.kind !== 'descent') {
+		parts.push({ key: 'noPowerHold', params: { kmh: Math.round(speedKmh) } });
+	}
+	return { cue: englishCue(parts), cueParts: parts };
+}
+
+const CUE_EN: Record<BikeCueKey, (p: Record<string, string | number>) => string> = {
+	loopRepeat: (p) => `Loop ${p.loop}: same targets, −5 W if HR drifts`,
+	easyGear: () => 'Easy gear, breathe steady',
+	seatedNoChase: () => "Seated, don't chase riders",
+	shortStayAero: () => 'Short, stay aero where you can',
+	headwind: () => 'headwind',
+	spinRecoverEat: () => 'Spin, recover, eat at the bottom',
+	easeOffT2: () => 'Ease off, spin up for T2',
+	smoothEatBeforeLoop: () => 'Smooth, eat and drink before the next loop',
+	smoothOverTops: () => 'Smooth over the tops',
+	settleWaterOnly: () => 'Settle, water only first 10 min',
+	stayAeroSteady: () => 'Stay aero, steady pressure',
+	aidAt: (p) => `${p.label} at km ${p.km}`,
+	noPowerHold: (p) => `No power meter: hold about ${p.kmh} km/h`
+};
+
+function englishCue(parts: EngineText<BikeCueKey>[]): string {
+	return parts
+		.map(
+			(p, k) => (k === 0 ? '' : p.key === 'headwind' ? ', ' : '. ') + CUE_EN[p.key](p.params ?? {})
+		)
+		.join('');
 }

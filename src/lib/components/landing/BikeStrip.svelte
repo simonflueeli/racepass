@@ -1,22 +1,28 @@
+<script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
+</script>
+
 <div
 	class="flex h-[76px] -rotate-[1.5deg] overflow-hidden rounded-md border-2 border-ink bg-white shadow-[0_10px_24px_rgba(14,17,22,0.12)]"
 	role="img"
-	aria-label="Bike sticker: 205 watts target. Km 0 to 17 at 210 W, km 17 to 21 up to 250 W, km 21 to 30 spin, km 30 to 36 at 205 W, km 36 to 39 up to 255 W."
+	aria-label={m.bike_strip_aria()}
 >
 	<div
 		class="flex w-[54px] shrink-0 flex-col justify-between bg-ink px-2 py-1.5 text-white sm:w-[74px]"
 	>
-		<span class="text-[10px] font-bold text-accent-soft">BIKE</span>
+		<span class="text-[10px] font-bold text-accent-soft">{m.bike_strip_bike()}</span>
 		<span class="mb">205</span>
 	</div>
 	<div class="mc first" style="flex: 17 1 0">
-		<span class="mk">KM 0–17</span><span class="mb">210</span>
+		<span class="mk">{m.bike_strip_km()} 0–17</span><span class="mb">210</span>
 	</div>
 	<div class="mc bg-accent" style="flex: 9 1 0">
 		<span class="mk">17–21</span><span class="mb">≤250</span>
 	</div>
 	<div class="mc" style="flex: 9 1 0">
-		<span class="mk">21–30</span><span class="mb">SPIN</span>
+		<span class="mk">21–30</span><span class="mb" class:long={m.bike_strip_spin().length > 4}>
+			{m.bike_strip_spin()}
+		</span>
 	</div>
 	<div class="mc" style="flex: 9 1 0"><span class="mk">30–36</span><span class="mb">205</span></div>
 	<div class="mc bg-accent" style="flex: 9 1 0">
@@ -48,12 +54,19 @@
 		font-size: 18px;
 		line-height: 0.9;
 	}
+	/* Longer words than "SPIN" (German "LOCKER") must fit the 9 km cell. */
+	.mb.long {
+		font-size: 14px;
+	}
 	@media (min-width: 640px) {
 		.mc {
 			padding: 6px 8px;
 		}
 		.mb {
 			font-size: 30px;
+		}
+		.mb.long {
+			font-size: 21px;
 		}
 	}
 </style>

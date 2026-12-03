@@ -6,6 +6,7 @@
 import { asset } from '$app/paths';
 import { FACES, FACE_LIST, type Face } from './draw.ts';
 import { exportFilename, type ExportKind, type ExportPlan } from './data.ts';
+import { m } from '#lib/i18n/index.ts';
 
 const fontCache = new Map<Face, Promise<ArrayBuffer>>();
 
@@ -34,8 +35,8 @@ export async function stickerPdf(d: ExportPlan): Promise<Uint8Array> {
 		fonts()
 	]);
 	return renderPdf(bytes, (m) => layoutStickerSheet(d, m), {
-		title: `Sticker sheet · ${d.race.name}`,
-		subject: 'Pacecard race stickers, print at 100%'
+		title: `${m.export_sticker_sheet()} · ${d.race.name}`,
+		subject: m.export_sticker_subject()
 	});
 }
 
@@ -46,8 +47,8 @@ export async function planPdf(d: ExportPlan): Promise<Uint8Array> {
 		fonts()
 	]);
 	return renderPdf(bytes, (m) => layoutPlanPdf(d, m), {
-		title: `Race plan · ${d.race.name}`,
-		subject: 'Pacecard race plan'
+		title: `${m.race_plan()} · ${d.race.name}`,
+		subject: m.export_plan_subject()
 	});
 }
 

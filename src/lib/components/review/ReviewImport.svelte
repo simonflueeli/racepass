@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { invalidateAll } from '$app/navigation';
 	import type { Prediction } from '#lib/engine-client.ts';
-	import { formatLeg } from '#lib/review/format.ts';
+	import { formatLeg, legLabel } from '#lib/review/format.ts';
 	import { parseDuration } from '#lib/format.ts';
 	import {
 		activitySport,
@@ -36,7 +37,6 @@
 	let fileInput = $state<HTMLInputElement>();
 
 	const legs = ['swim', 't1', 'bike', 't2', 'run'] as const;
-	const legLabel = { swim: 'Swim', t1: 'T1', bike: 'Bike', t2: 'T2', run: 'Run' };
 	const plannedOf = $derived({
 		swim: planned.swimS,
 		t1: planned.t1S,
@@ -54,7 +54,7 @@
 		});
 		if (!res.ok) {
 			const b = (await res.json().catch(() => ({}))) as { message?: string };
-			throw new Error(b.message || 'Could not save your race.');
+			throw new Error(b.message || m.save_error());
 		}
 	}
 
@@ -63,11 +63,11 @@
 		if (!files.length) return;
 		error = '';
 		if (files.some((f) => f.size > MAX_FIT_DECODE_BYTES)) {
-			error = 'This file is too large to read.';
+			error = m.imp_too_large();
 			return;
 		}
 		busy = true;
-		status = 'Reading your file on this device…';
+		status = m.imp_reading();
 		try {
 			const { decodeFit } = await import('#lib/review/fit-decode.ts');
 			const buffers = await Promise.all(
@@ -80,7 +80,7 @@
 				.map((f) => f.name)
 				.join(', ')
 				.slice(0, 255);
-			status = 'Saving your splits…';
+			status = m.imp_saving();
 			await send({ ...actual, fileName });
 			let note = '';
 			if (keepFile) {
@@ -90,13 +90,12 @@
 					.sort((x, y) => activityStartMs(x.a) - activityStartMs(y.a));
 				const kept = order.slice(0, MAX_FIT_FILES);
 				const problems: string[] = [];
-				if (order.length > MAX_FIT_FILES)
-					problems.push(`Only the first ${MAX_FIT_FILES} files were kept.`);
-				status = kept.length > 1 ? 'Keeping the original files…' : 'Keeping the original file…';
+				if (order.length > MAX_FIT_FILES) problems.push(m.imp_only_first({ n: MAX_FIT_FILES }));
+				status = kept.length > 1 ? m.imp_keeping_files() : m.imp_keeping_file();
 				let slot = 0;
 				for (const k of kept) {
 					if (k.bytes.byteLength > MAX_FIT_UPLOAD_BYTES) {
-						problems.push(`${k.f.name} is larger than 10 MB, so it was not kept.`);
+						problems.push(m.imp_file_too_large({ file: k.f.name }));
 						continue;
 					}
 					slot++;
@@ -110,9 +109,9 @@
 						},
 						body: k.bytes
 					});
-					if (!res.ok) problems.push(`${k.f.name} could not be kept.`);
+					if (!res.ok) problems.push(m.imp_file_not_kept({ file: k.f.name }));
 				}
-				note = problems.length ? `Your review is saved. ${problems.join(' ')}` : '';
+				note = problems.length ? `${m.imp_saved()} ${problems.join(' ')}` : '';
 			}
 			await invalidateAll();
 			status = note;
@@ -124,7 +123,7 @@
 					? e.message
 					: e instanceof Error && e.message
 						? e.message
-						: 'Could not read this file.';
+						: m.new_err_read();
 		} finally {
 			busy = false;
 			if (fileInput) fileInput.value = '';
@@ -142,11 +141,11 @@
 		e.preventDefault();
 		error = '';
 		if (invalid.length) {
-			error = `Use h:mm:ss or m:ss for ${invalid.map((k) => legLabel[k]).join(', ')}.`;
+			error = m.imp_err_format({ legs: invalid.map((k) => legLabel(k)).join(', ') });
 			return;
 		}
 		if (!legs.some((k) => parsed[k])) {
-			error = 'Enter at least one split.';
+			error = m.imp_err_one();
 			return;
 		}
 		busy = true;
@@ -168,7 +167,7 @@
 			await invalidateAll();
 			onDone?.();
 		} catch (err) {
-			error = err instanceof Error && err.message ? err.message : 'Could not save your splits.';
+			error = err instanceof Error && err.message ? err.message : m.imp_err_save_splits();
 		} finally {
 			busy = false;
 		}
@@ -183,10 +182,11 @@
 	aria-labelledby="import-title"
 	data-testid="review-import"
 >
-	<h2 id="import-title" class="text-[11px] font-bold tracking-[0.06em] uppercase">Add your race</h2>
+	<h2 id="import-title" class="text-[11px] font-bold tracking-[0.06em] uppercase">
+		{m.imp_title()}
+	</h2>
 	<p class="mt-2 text-sm leading-[1.45]">
-		Pick the .FIT file from your watch or bike computer: one triathlon file, or separate swim, bike
-		and run files.
+		{m.imp_intro()}
 	</p>
 	<label
 		class="mt-3 flex h-14 cursor-pointer items-center justify-center gap-2 rounded-2xl bg-ink text-[15px] font-bold text-white {busy
@@ -206,7 +206,7 @@
 		>
 			<path d="M12 16V4M6 10l6-6 6 6M4 20h16" />
 		</svg>
-		Choose .FIT file
+		{m.imp_choose()}
 		<input
 			bind:this={fileInput}
 			type="file"
@@ -215,7 +215,7 @@
 			disabled={busy}
 			onchange={onFiles}
 			class="sr-only"
-			aria-label="Activity .FIT file"
+			aria-label={m.imp_file_aria()}
 		/>
 	</label>
 	<label class="mt-3 flex min-h-11 items-start gap-3 text-sm">
@@ -225,11 +225,9 @@
 			class="mt-0.5 h-5 w-5 shrink-0 accent-[#0E1116]"
 		/>
 		<span>
-			<span class="font-semibold">Keep the original file in my account</span>
+			<span class="font-semibold">{m.imp_keep()}</span>
 			<span class="block text-xs text-muted">
-				Off by default: the file is read on this device and only your splits and averages are sent.
-				Up to 3 files (one per leg, max 10 MB each) are kept, in your data export and deleted with
-				the review, the race or your account.
+				{m.imp_keep_note()}
 			</span>
 		</span>
 	</label>
@@ -250,15 +248,15 @@
 				onclick={() => (manual = true)}
 				class="min-h-11 text-sm font-semibold underline"
 			>
-				No file? Enter your splits
+				{m.imp_no_file()}
 			</button>
 		{:else}
-			<form onsubmit={saveManual} aria-label="Enter splits" novalidate>
-				<p class="text-xs text-muted">h:mm:ss or m:ss. Leave a field empty if you don't know it.</p>
+			<form onsubmit={saveManual} aria-label={m.imp_enter_splits()} novalidate>
+				<p class="text-xs text-muted">{m.imp_format_hint()}</p>
 				<div class="mt-2 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-5">
 					{#each legs as k (k)}
 						<div>
-							<label for="split-{k}" class="text-xs font-semibold">{legLabel[k]}</label>
+							<label for="split-{k}" class="text-xs font-semibold">{legLabel(k)}</label>
 							<input
 								id="split-{k}"
 								bind:value={splits[k]}
@@ -275,14 +273,14 @@
 					disabled={busy}
 					class="mt-3 h-12 w-full rounded-2xl border border-ink bg-card text-sm font-bold disabled:opacity-40"
 				>
-					Save splits
+					{m.imp_save_splits()}
 				</button>
 			</form>
 		{/if}
 	</div>
 	{#if onCancel}
 		<button type="button" onclick={onCancel} class="mt-2 min-h-11 text-sm font-semibold text-muted">
-			Cancel
+			{m.imp_cancel()}
 		</button>
 	{/if}
 </section>

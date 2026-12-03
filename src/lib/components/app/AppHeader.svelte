@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import type { Snippet } from 'svelte';
 
 	let {
 		label = '',
 		backHref,
-		backLabel = 'Back',
+		backLabel = m.back(),
 		right
 	}: {
 		label?: string;

@@ -4,6 +4,9 @@
  * switch. The amounts here are DISPLAY copy only: what is charged is the Stripe Price behind
  * `STRIPE_PRICE_*[_CHF]`, chosen by the server. Keep the two in sync when prices change.
  */
+import { currentLocale } from '#lib/i18n/index.ts';
+import { formatDecimal } from '#lib/format.ts';
+
 export type Currency = 'eur' | 'chf';
 export type PriceKey = 'race_pass' | 'season_pass';
 
@@ -51,10 +54,11 @@ export function currencyCookie(c: Currency): string {
 	return `${CURRENCY_COOKIE}=${c}; Path=/; Max-Age=${CURRENCY_COOKIE_MAX_AGE_S}; SameSite=Lax`;
 }
 
-/** "€19" / "CHF 19". */
+/** "€19" / "CHF 19" (German: "19 €" / "CHF 19"). */
 export function formatPrice(currency: Currency, key: PriceKey): string {
 	const n = PRICES[currency][key];
-	return currency === 'eur' ? `€${n}` : `CHF ${n}`;
+	if (currency === 'chf') return `CHF ${n}`;
+	return currentLocale() === 'de' ? `${n} €` : `€${n}`;
 }
 
 /** Smallest currency unit (cents / Rappen), for dev checkout records. */
@@ -62,7 +66,7 @@ export function priceMinor(currency: Currency, key: PriceKey): number {
 	return PRICES[currency][key] * 100;
 }
 
-/** "CHF 19.00" from a stored amount in the smallest unit, e.g. for /account. */
+/** "CHF 19.00" (German "CHF 19,00") from a stored amount in the smallest unit, e.g. for /account. */
 export function formatMinor(amount: number, currency: string): string {
-	return `${currency.toUpperCase()} ${(amount / 100).toFixed(2)}`;
+	return `${currency.toUpperCase()} ${formatDecimal(amount / 100, 2)}`;
 }

@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { resolve } from '$app/paths';
+	import { langParam } from '#lib/i18n/href.ts';
+	import { cheerLabel, cheerNote } from '#lib/i18n/engine-text.ts';
 	import { page } from '$app/state';
 	import { describeRace, formatLongDate } from '#lib/cheer-format.ts';
 	import type { PageProps } from './$types';
@@ -9,12 +12,12 @@
 	const finish = $derived(c.spots[c.spots.length - 1]);
 	const dateLine = $derived(formatLongDate(c.date));
 	const headline = $derived(c.displayName.length <= 7 ? 64 : c.displayName.length <= 10 ? 52 : 40);
-	const ogTitle = $derived(`Cheer for ${c.displayName} · ${c.raceName}`);
+	const ogTitle = $derived(m.cheer_og_title({ name: c.displayName, race: c.raceName }));
 	const ogDescription = $derived(
 		[
 			formatLongDate(c.date, true),
-			finish ? `planned finish ${finish.clockTime}` : '',
-			'Where to stand and when to cheer.'
+			finish ? m.cheer_og_finish({ time: finish.clockTime }) : '',
+			m.cheer_og_where()
 		]
 			.filter(Boolean)
 			.join(' · ')
@@ -40,9 +43,9 @@
 		}
 		try {
 			await navigator.clipboard.writeText(url);
-			showToast('Link copied');
+			showToast(m.cheer_ctl_copied());
 		} catch {
-			showToast('Copy this page address to share it');
+			showToast(m.cheer_copy_address());
 		}
 	}
 </script>
@@ -76,7 +79,7 @@
 				</svg>
 				<span class="text-sm font-bold">Pacecard</span>
 			</div>
-			<span class="text-xs text-[#A3A8B3]">Cheer link</span>
+			<span class="text-xs text-[#A3A8B3]">{m.race_cheer_link()}</span>
 		</header>
 
 		<section class="px-6 pt-7">
@@ -87,7 +90,7 @@
 				class="mt-2.5 num font-extrabold tracking-[-0.01em] [overflow-wrap:anywhere] uppercase"
 				style="font-size: {headline}px; line-height: 0.9"
 			>
-				Cheer<br />for {c.displayName}
+				{m.cheer_h1_1()}<br />{m.cheer_h1_2({ name: c.displayName })}
 			</h1>
 			<p class="mt-3.5 text-[15px] leading-normal text-[#C9CCD3]">
 				{describeRace(c.displayName, c.distances, c.targetS)}
@@ -96,7 +99,7 @@
 
 		<section
 			class="mx-4 mt-[22px] rounded-[20px] bg-[#171B22] px-4 pt-1.5 pb-1"
-			aria-label="Where to stand"
+			aria-label={m.cheer_where()}
 			data-testid="cheer-spots"
 		>
 			{#each c.spots as spot, i (i)}
@@ -113,9 +116,9 @@
 						{spot.clockTime}
 					</span>
 					<div>
-						<b class="block text-[15px]">{spot.label}</b>
+						<b class="block text-[15px]">{cheerLabel(spot)}</b>
 						<small class="text-xs {last ? 'text-[#3A1606]' : 'text-[#A3A8B3]'}">
-							{spot.note}
+							{cheerNote(spot)}
 						</small>
 					</div>
 				</div>
@@ -123,8 +126,7 @@
 		</section>
 
 		<p class="mx-6 mt-3.5 text-xs leading-[1.45] text-[#A3A8B3]">
-			Times come from {c.displayName}'s race plan, not live tracking. For live positions, use the
-			official race app.
+			{m.cheer_disclaimer({ name: c.displayName })}
 		</p>
 
 		<div class="grid grid-cols-2 gap-2 px-4 pt-[18px] pb-7">
@@ -146,7 +148,7 @@
 					>
 						<rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" />
 					</svg>
-					Add to calendar
+					{m.cheer_add_calendar()}
 				</a>
 			{/if}
 			<button
@@ -169,16 +171,16 @@
 				>
 					<path d="M12 3v13M7 8l5-5 5 5M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5" />
 				</svg>
-				Send to family
+				{m.cheer_send_family()}
 			</button>
 		</div>
 
 		<a
-			href={resolve('/')}
+			href={resolve('/[[lang=locale]]', { lang: langParam() })}
 			class="mx-4 mt-auto mb-7 flex min-h-11 items-center justify-between border-t border-[#262B33] pt-4 text-white no-underline"
 		>
 			<span class="text-[13px] text-[#C9CCD3]">
-				Racing yourself? <b class="text-white">Make your own plan</b>
+				{m.cheer_racing_yourself()} <b class="text-white">{m.cheer_make_own()}</b>
 			</span>
 			<svg
 				width="18"

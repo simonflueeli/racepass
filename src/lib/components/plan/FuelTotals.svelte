@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import type { FuelItem } from '#lib/engine-client.ts';
 	import { fuelTotals } from '#lib/plan-format.ts';
 
@@ -6,10 +7,10 @@
 
 	const totals = $derived(fuelTotals(items));
 	const rows = $derived([
-		{ id: 'pre', title: 'Race morning', color: 'text-muted' },
-		{ id: 'bike', title: 'Bike', color: 'text-accent-dark' },
-		{ id: 'run', title: 'Run', color: '' },
-		{ id: 'all', title: 'Race total', color: '' }
+		{ id: 'pre', title: m.fuel_race_morning(), color: 'text-muted' },
+		{ id: 'bike', title: m.leg_bike(), color: 'text-accent-dark' },
+		{ id: 'run', title: m.leg_run(), color: '' },
+		{ id: 'all', title: m.fuel_race_total(), color: '' }
 	] as const);
 	const th = 'pb-2 text-right text-[11px] font-semibold text-muted';
 	const num = 'py-2.5 text-right num text-[17px] font-extrabold';
@@ -20,14 +21,14 @@
 	class="rounded-[20px] border border-line bg-card px-[18px] pt-4 pb-3"
 	data-testid="fuel-totals"
 >
-	<h2 class="text-[11px] font-bold tracking-[0.08em] uppercase">Totals by leg</h2>
+	<h2 class="text-[11px] font-bold tracking-[0.08em] uppercase">{m.fuel_totals()}</h2>
 	<table class="mt-2 w-full border-collapse text-sm">
 		<thead>
 			<tr>
-				<th scope="col" class="{th} !text-left">Leg</th>
-				<th scope="col" class={th}>Carbs</th>
-				<th scope="col" class={th}>Fluid</th>
-				<th scope="col" class={th}>Caffeine</th>
+				<th scope="col" class="{th} !text-left">{m.fuel_th_leg()}</th>
+				<th scope="col" class={th}>{m.fuel_th_carbs()}</th>
+				<th scope="col" class={th}>{m.fuel_th_fluid()}</th>
+				<th scope="col" class={th}>{m.fuel_th_caffeine()}</th>
 			</tr>
 		</thead>
 		<tbody>

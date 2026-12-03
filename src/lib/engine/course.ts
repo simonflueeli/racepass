@@ -1,6 +1,33 @@
 import { config } from './config';
 import { bearing, haversine } from './geo';
-import type { AidStation, Course, ParsedGpx, ProfilePoint, Section, SectionKind } from './types';
+import { EngineError } from './errors';
+import type {
+	AidStation,
+	Course,
+	CourseWarningKey,
+	EngineText,
+	ParsedGpx,
+	ProfilePoint,
+	Section,
+	SectionKind,
+	SectionLabelKey
+} from './types';
+
+/** Warnings as English text plus keys (kept in step). */
+interface Warnings {
+	text: string[];
+	keys: EngineText<CourseWarningKey>[];
+}
+
+function warn(
+	w: Warnings,
+	text: string,
+	key: CourseWarningKey,
+	params?: EngineText['params']
+): void {
+	w.text.push(text);
+	w.keys.push(params ? { key, params } : { key });
+}
 
 const C = config.course;
 
@@ -39,12 +66,13 @@ function movingAverage(v: number[], half: number): number[] {
 	return out;
 }
 
-function resample(gpx: ParsedGpx, warnings: string[]): ProfilePoint[] {
+function resample(gpx: ParsedGpx, warnings: Warnings): ProfilePoint[] {
 	const raw = gpx.points;
 	const hasEle = raw.some((p) => p.ele !== null);
-	if (!hasEle) warnings.push('No elevation data in this file: the course is treated as flat.');
+	if (!hasEle)
+		warn(warnings, 'No elevation data in this file: the course is treated as flat.', 'noElevation');
 	else if (raw.some((p) => p.ele === null))
-		warnings.push('Some points have no elevation; gaps were filled in.');
+		warn(warnings, 'Some points have no elevation; gaps were filled in.', 'elevationGaps');
 	const ele = hasEle ? fillElevation(raw.map((p) => p.ele)) : raw.map(() => 0);
 
 	// Cumulative distance, dropping zero-length steps.
@@ -62,7 +90,7 @@ function resample(gpx: ParsedGpx, warnings: string[]): ProfilePoint[] {
 	}
 	const total = cum[cum.length - 1];
 	if (total < C.minCourseM) {
-		throw new Error('The track is too short to be a race course.');
+		throw new EngineError('The track is too short to be a race course.', 'trackTooShort');
 	}
 
 	const n = Math.max(2, Math.round(total / C.resampleStepM));
@@ -354,10 +382,26 @@ function buildSections(pts: ProfilePoint[], loopEnds: number[]): Section[] {
 				minG = Math.min(minG, pts[i].grade);
 			}
 			let label: string;
-			if (r.kind === 'climb') label = `Climb ${++climbs}`;
-			else if (r.kind === 'descent') label = descentTotal > 1 ? `Descent ${++descents}` : 'Descent';
-			else if (r.kind === 'rolling') label = 'Rolling';
-			else label = ri === runs.length - 1 && runs.length > 1 ? 'Run-in' : 'Flat';
+			let labelKey: SectionLabelKey;
+			let labelN: number | undefined;
+			if (r.kind === 'climb') {
+				labelN = ++climbs;
+				label = `Climb ${labelN}`;
+				labelKey = 'climb';
+			} else if (r.kind === 'descent') {
+				labelN = descentTotal > 1 ? ++descents : undefined;
+				label = labelN ? `Descent ${labelN}` : 'Descent';
+				labelKey = 'descent';
+			} else if (r.kind === 'rolling') {
+				label = 'Rolling';
+				labelKey = 'rolling';
+			} else if (ri === runs.length - 1 && runs.length > 1) {
+				label = 'Run-in';
+				labelKey = 'runIn';
+			} else {
+				label = 'Flat';
+				labelKey = 'flat';
+			}
 			sections.push({
 				index: sections.length,
 				loop: li + 1,
@@ -368,7 +412,9 @@ function buildSections(pts: ProfilePoint[], loopEnds: number[]): Section[] {
 				lossM: loss,
 				avgGrade: netGrade(pts, r.a, r.b),
 				maxGrade: r.kind === 'descent' ? minG : maxG,
-				label
+				label,
+				labelKey,
+				...(labelN ? { labelN } : {})
 			});
 		});
 		a = end;
@@ -387,7 +433,7 @@ function findAidStations(
 	gpx: ParsedGpx,
 	pts: ProfilePoint[],
 	loopEnds: number[],
-	warnings: string[]
+	warnings: Warnings
 ): AidStation[] {
 	const found: AidStation[] = [];
 	const useAll = gpx.waypoints.length <= C.aidAllWaypointsMax;
@@ -412,8 +458,11 @@ function findAidStations(
 			a = end;
 		}
 		if (!any)
-			warnings.push(
-				`Waypoint "${w.name}" is more than ${C.aidSnapM} m from the course and was ignored.`
+			warn(
+				warnings,
+				`Waypoint "${w.name}" is more than ${C.aidSnapM} m from the course and was ignored.`,
+				'waypointIgnored',
+				{ name: w.name, m: C.aidSnapM }
 			);
 	}
 	found.sort((x, y) => x.atM - y.atM);
@@ -429,9 +478,12 @@ function findAidStations(
 /** Resample, smooth, detect loops, sections and aid stations (from waypoints). */
 export function analyzeCourse(gpx: ParsedGpx, opts?: { loops?: number }): Course {
 	if (!gpx || gpx.points.length < 2) {
-		throw new Error('The GPX file needs a track or route with at least two points.');
+		throw new EngineError(
+			'The GPX file needs a track or route with at least two points.',
+			'gpxTooFewPoints'
+		);
 	}
-	const warnings: string[] = [];
+	const warnings: Warnings = { text: [], keys: [] };
 	const pts = resample(gpx, warnings);
 	const loopEnds = detectLoops(pts, opts?.loops ? Math.floor(opts.loops) : undefined);
 	const sections = buildSections(pts, loopEnds);
@@ -464,6 +516,7 @@ export function analyzeCourse(gpx: ParsedGpx, opts?: { loops?: number }): Course
 		aidStations,
 		start: { lat: pts[0].lat, lon: pts[0].lon },
 		bbox: [minLon, minLat, maxLon, maxLat],
-		warnings
+		warnings: warnings.text,
+		warningKeys: warnings.keys
 	};
 }

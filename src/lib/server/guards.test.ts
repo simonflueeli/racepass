@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { getOwnedRace, requireUser, requireUserOrLogin } from './guards';
 import { createTestDb, seedRace, seedUser } from './testing/db';
 
-const user = { id: 'u1', email: 'a@example.com', name: 'A', isAdmin: false };
-const locals = (u: typeof user | null) => ({ user: u, session: null });
+const user = { id: 'u1', email: 'a@example.com', name: 'A', isAdmin: false, locale: null };
+const locals = (u: typeof user | null) => ({ user: u, session: null, locale: 'en' as const });
 
 function thrown(fn: () => unknown): { status: number; location?: string } {
 	try {

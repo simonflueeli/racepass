@@ -1,18 +1,10 @@
 <script lang="ts">
-	const items = [
-		{
-			q: 'Do I need a power meter?',
-			a: 'No. Without one you get speed targets per section, estimated from a recent ride.'
-		},
-		{
-			q: 'Which watches work?',
-			a: 'Any that exports a .FIT file. You upload it yourself after the race. No account linking needed.'
-		},
-		{
-			q: 'Who sees my data?',
-			a: 'Only you. Your cheer link shows planned times, nothing else, and you can switch it off.'
-		}
-	];
+	import { m } from '#lib/i18n/index.ts';
+	const items = $derived([
+		{ q: m.faq_power_q(), a: m.faq_power_a() },
+		{ q: m.faq_watch_q(), a: m.faq_watch_a() },
+		{ q: m.faq_data_q(), a: m.faq_data_a() }
+	]);
 </script>
 
 <section
@@ -20,7 +12,7 @@
 	class="mx-auto flex max-w-[1200px] scroll-mt-4 flex-wrap gap-8 px-5 py-14 md:gap-12 md:px-8 md:py-[88px]"
 	aria-labelledby="faq-h"
 >
-	<h2 id="faq-h" class="h2 flex-[1_1_300px]">Questions</h2>
+	<h2 id="faq-h" class="h2 flex-[1_1_300px]">{m.faq_title()}</h2>
 	<div class="min-w-0 flex-[2_1_520px] border-b border-[#DCDCD5]">
 		{#each items as item (item.q)}
 			<details class="group border-t border-[#DCDCD5]">

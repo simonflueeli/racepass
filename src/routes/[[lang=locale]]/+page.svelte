@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import SiteHeader from '#lib/components/landing/SiteHeader.svelte';
 	import Hero from '#lib/components/landing/Hero.svelte';
 	import HowItWorks from '#lib/components/landing/HowItWorks.svelte';
@@ -7,9 +8,8 @@
 	import Faq from '#lib/components/landing/Faq.svelte';
 	import SiteFooter from '#lib/components/landing/SiteFooter.svelte';
 
-	const title = 'Pacecard · Race plans for triathletes';
-	const description =
-		'Upload any course GPX. Get bike targets for every climb, a fuel timeline matched to the aid stations, and stickers for your top tube.';
+	const title = $derived(m.landing_title());
+	const description = $derived(m.landing_description());
 </script>
 
 <svelte:head>

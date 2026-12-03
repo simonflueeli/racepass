@@ -4,6 +4,7 @@
  */
 import { dev } from '$app/env';
 import { isDevToolsEnabled } from './devtools';
+import { currentLocale, m, withLocale, type Locale } from '#lib/i18n/index.ts';
 
 export interface OutboxItem {
 	to: string;
@@ -38,23 +39,31 @@ export function clearOutbox(): void {
 /** The outbox is readable only in dev (`vite dev`) or when ENABLE_DEV_OUTBOX=1 (e2e, .dev.vars). */
 export const isOutboxEnabled = isDevToolsEnabled;
 
-export function magicLinkContent(url: string): { subject: string; text: string; html: string } {
+/** HTML-escapes text for the email bodies. */
+export const escapeHtml = (s: string) =>
+	s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** The sign-in email in `locale` (the recipient's stored language, else the request's). */
+export function magicLinkContent(
+	url: string,
+	locale: Locale = currentLocale()
+): { subject: string; text: string; html: string } {
 	const safe = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-	return {
-		subject: 'Your Pacecard sign-in link',
+	return withLocale(locale, () => ({
+		subject: m.email_magic_subject(),
 		text: [
-			'Hi,',
+			m.email_hi(),
 			'',
-			'Tap the link below to sign in to Pacecard. It works once and expires in 15 minutes.',
+			m.email_magic_text(),
 			'',
 			url,
 			'',
-			"If you didn't ask for this, you can ignore this email. Nobody gets in without the link.",
+			m.email_magic_ignore(),
 			'',
 			'Pacecard'
 		].join('\n'),
-		html: `<p>Hi,</p><p>Tap the button below to sign in to Pacecard. It works once and expires in 15 minutes.</p><p><a href="${safe}" style="display:inline-block;background:#FF5A1F;color:#0E1116;font-weight:700;padding:14px 22px;border-radius:12px;text-decoration:none">Sign in to Pacecard</a></p><p style="color:#5C6170">If you didn't ask for this, you can ignore this email. Nobody gets in without the link.</p>`
-	};
+		html: `<p>${escapeHtml(m.email_hi())}</p><p>${escapeHtml(m.email_magic_html())}</p><p><a href="${safe}" style="display:inline-block;background:#FF5A1F;color:#0E1116;font-weight:700;padding:14px 22px;border-radius:12px;text-decoration:none">${escapeHtml(m.email_magic_button())}</a></p><p style="color:#5C6170">${escapeHtml(m.email_magic_ignore())}</p>`
+	}));
 }
 
 type MailEnv = Pick<Env, 'RESEND_API_KEY' | 'EMAIL_FROM' | 'ENABLE_DEV_OUTBOX'>;
@@ -117,7 +126,8 @@ export async function sendMagicLink(
 	to: string,
 	url: string,
 	env: MailEnv | undefined,
-	opts: SendOptions = {}
+	opts: SendOptions = {},
+	locale: Locale = currentLocale()
 ): Promise<void> {
-	await sendEmail({ to, ...magicLinkContent(url) }, env, { kind: 'magic-link', url }, opts);
+	await sendEmail({ to, ...magicLinkContent(url, locale) }, env, { kind: 'magic-link', url }, opts);
 }

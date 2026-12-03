@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { invalidateAll } from '$app/navigation';
 	import type { CheerView } from '#lib/cheer-format.ts';
 
@@ -6,7 +7,7 @@
 		raceId,
 		cheer,
 		mode,
-		label = 'Share cheer link',
+		label = m.tabs_share_cheer(),
 		summary = '',
 		class: cls = ''
 	}: {
@@ -41,7 +42,7 @@
 			if (!res.ok) throw new Error();
 			await invalidateAll();
 		} catch {
-			error = 'Could not update the cheer link. Try again.';
+			error = m.cheer_ctl_error();
 		} finally {
 			busy = false;
 		}
@@ -51,9 +52,9 @@
 		if (!cheer.link) return;
 		try {
 			await navigator.clipboard.writeText(cheer.link.url);
-			note = 'Link copied';
+			note = m.cheer_ctl_copied();
 		} catch {
-			note = 'Copy failed. Select the link and copy it.';
+			note = m.cheer_ctl_copy_failed();
 		}
 	}
 
@@ -62,7 +63,7 @@
 		try {
 			if (navigator.share) {
 				await navigator.share({
-					title: `Cheer for ${cheer.link.displayName}`,
+					title: m.cheer_ctl_share_title({ name: cheer.link.displayName }),
 					url: cheer.link.url
 				});
 				return;
@@ -82,7 +83,7 @@
 {#snippet panel()}
 	<div data-testid="cheer-panel">
 		{#if !cheer.link}
-			<label for="{uid}-name" class="text-sm font-semibold">Name family will see</label>
+			<label for="{uid}-name" class="text-sm font-semibold">{m.cheer_ctl_name()}</label>
 			<input
 				id="{uid}-name"
 				value={name}
@@ -92,7 +93,7 @@
 				class="mt-1.5 h-12 w-full rounded-xl px-4 text-base {field}"
 			/>
 			<p class="mt-1.5 text-xs {dark ? 'text-[#A3A8B3]' : 'text-muted'}">
-				First name only. The page shows planned times, never your numbers.
+				{m.cheer_ctl_name_hint()}
 			</p>
 			<button
 				type="button"
@@ -100,7 +101,7 @@
 				onclick={() => put(true)}
 				class="mt-3 h-12 w-full rounded-xl text-sm font-bold disabled:opacity-40 {btnPrimary}"
 			>
-				Create cheer link
+				{m.cheer_ctl_create()}
 			</button>
 		{:else}
 			<div
@@ -119,7 +120,7 @@
 					onclick={copy}
 					class="h-10 rounded-[9px] px-3.5 text-[13px] font-bold {btnPrimary}"
 				>
-					Copy
+					{m.cheer_ctl_copy()}
 				</button>
 				<button
 					type="button"
@@ -128,11 +129,11 @@
 						? 'border-[#3A404A] text-white'
 						: 'border-line text-ink'}"
 				>
-					Share
+					{m.cheer_ctl_share()}
 				</button>
 			</div>
 			<div class="mt-3 flex items-center justify-between gap-3">
-				<span id="{uid}-active" class="text-sm font-semibold">Link active</span>
+				<span id="{uid}-active" class="text-sm font-semibold">{m.cheer_ctl_active()}</span>
 				<button
 					type="button"
 					role="switch"
@@ -157,7 +158,7 @@
 			</div>
 			{#if !cheer.link.enabled}
 				<p class="mt-2 text-xs {dark ? 'text-[#A3A8B3]' : 'text-muted'}">
-					Switched off: anyone opening the link sees a "not active" page.
+					{m.cheer_ctl_off_note()}
 				</p>
 			{/if}
 		{/if}
@@ -169,7 +170,7 @@
 {#if mode === 'card'}
 	<div id="cheer" class="rounded-[20px] bg-ink p-[18px] text-white" data-testid="cheer-card">
 		<span class="text-[11px] font-bold tracking-[0.07em] text-accent-soft uppercase">
-			Cheer link
+			{m.race_cheer_link()}
 		</span>
 		<p class="mt-2 mb-3 text-sm leading-normal">{summary}</p>
 		{@render panel()}
@@ -178,22 +179,22 @@
 	<button type="button" onclick={() => dialog?.showModal()} class={cls}>{label}</button>
 	<dialog
 		bind:this={dialog}
-		aria-label="Cheer link"
+		aria-label={m.race_cheer_link()}
 		class="m-auto w-[calc(100%-32px)] max-w-[420px] rounded-[20px] bg-ground p-5 text-ink backdrop:bg-black/50"
 	>
 		<div class="flex items-start justify-between gap-3">
-			<h2 class="text-base font-bold">Cheer link</h2>
+			<h2 class="text-base font-bold">{m.race_cheer_link()}</h2>
 			<button
 				type="button"
 				onclick={() => dialog?.close()}
 				class="-mt-1 -mr-2 flex size-11 items-center justify-center text-xl"
-				aria-label="Close"
+				aria-label={m.close()}
 			>
 				×
 			</button>
 		</div>
 		<p class="mt-1 mb-4 text-sm text-muted">
-			Family sees where to stand and when you'll pass. Planned times and your first name only.
+			{m.cheer_ctl_intro()}
 		</p>
 		{@render panel()}
 	</dialog>

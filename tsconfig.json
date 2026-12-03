@@ -14,5 +14,5 @@
 		"tests",
 		"scripts"
 	],
-	"exclude": ["src/service-worker"]
+	"exclude": ["src/service-worker", "src/lib/paraglide/server.js"]
 }

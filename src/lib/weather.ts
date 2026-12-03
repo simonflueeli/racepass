@@ -1,7 +1,9 @@
 /**
  * Race-week weather (M6): shared types and display helpers. Client-safe (no server imports).
  * Units follow the engine: °C, m/s, degrees the wind blows FROM; km/h only at the UI edge.
+ * Text follows the current locale (`#lib/i18n`).
  */
+import { m } from '#lib/i18n/index.ts';
 
 /** One forecast time step, normalised from MET Norway Locationforecast `compact`. */
 export interface ForecastPoint {
@@ -67,12 +69,12 @@ export interface WeatherView {
 	paid: boolean;
 }
 
-const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const COMPASS = () => m.weather_compass().split(' ');
 
 /** 8-point compass name of a direction in degrees ("SW" for 225). */
 export function compass(deg: number): string {
 	const i = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
-	return COMPASS[i];
+	return COMPASS()[i];
 }
 
 export const msToKmh = (ms: number) => ms * 3.6;
@@ -80,7 +82,7 @@ export const msToKmh = (ms: number) => ms * 3.6;
 /** "15 km/h from SW", or "calm" below 1 km/h. */
 export function formatWind(windMS: number, fromDeg: number): string {
 	const kmh = Math.round(msToKmh(windMS));
-	return kmh < 1 ? 'calm' : `${kmh} km/h from ${compass(fromDeg)}`;
+	return kmh < 1 ? m.weather_calm() : m.weather_wind({ kmh, from: compass(fromDeg) });
 }
 
 export function formatTemp(tempC: number): string {

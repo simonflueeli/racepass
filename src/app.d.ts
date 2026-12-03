@@ -46,19 +46,29 @@ declare global {
 		email: string;
 		name: string;
 		isAdmin: boolean;
+		/** Saved UI/email language; null = never chosen. */
+		locale: import('#lib/i18n/resolve.ts').Locale | null;
 	}
 
 	namespace App {
 		interface Locals {
 			user: SessionUser | null;
 			session: { id: string; expiresAt: Date } | null;
+			/**
+			 * Locale of this response (hooks.server.ts, `resolveLocale`). The public cheer page
+			 * replaces it with the athlete's locale in its load.
+			 */
+			locale: import('#lib/i18n/resolve.ts').Locale;
 		}
 		interface Error {
 			message: string;
 			/** Short id shown to the user and written to the log (see #lib/error-log.ts). */
 			errorId?: string;
 		}
-		// interface PageData {}
+		interface PageData {
+			/** Locale the page renders in (root layout; marketing and cheer pages override it). */
+			locale: import('#lib/i18n/resolve.ts').Locale;
+		}
 		// interface PageState {}
 		interface Platform {
 			env: Env;

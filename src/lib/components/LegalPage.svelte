@@ -1,6 +1,9 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { langParam } from '#lib/i18n/href.ts';
+	import LanguageSwitch from '#lib/components/LanguageSwitch.svelte';
 	import Logo from '#lib/components/Logo.svelte';
 
 	let { title, updated, children }: { title: string; updated: string; children: Snippet } =
@@ -12,10 +15,15 @@
 	<meta name="theme-color" content="#0E1116" />
 </svelte:head>
 
-<header class="mx-auto max-w-[1200px] px-5 py-5 md:px-8">
-	<a href={resolve('/')} class="inline-flex min-h-11 items-center" aria-label="Pacecard home">
+<header class="mx-auto flex max-w-[1200px] items-center justify-between gap-4 px-5 py-5 md:px-8">
+	<a
+		href={resolve('/[[lang=locale]]', { lang: langParam() })}
+		class="inline-flex min-h-11 items-center"
+		aria-label={m.home_aria()}
+	>
 		<Logo />
 	</a>
+	<LanguageSwitch />
 </header>
 <main class="mx-auto max-w-[720px] px-5 pt-6 pb-16 md:px-8">
 	<!-- Owner: delete this note once a lawyer has reviewed the page and the [OWNER: …] items are filled in. -->
@@ -24,15 +32,18 @@
 		data-testid="legal-draft-note"
 		class="mb-6 rounded-xl border border-[#F0C36D] bg-[#FFF6DD] px-4 py-3 text-sm font-semibold text-[#6B4A00]"
 	>
-		Draft — to be reviewed by a lawyer before launch
+		{m.legal_draft_note()}
 	</p>
 	<h1 class="h2">{title}</h1>
-	<p class="mt-2 text-sm text-muted">Last updated: {updated}</p>
+	<p class="mt-2 text-sm text-muted">{m.legal_updated({ date: updated })}</p>
 	<div class="legal mt-8 text-[16px] leading-relaxed text-[#3F4450]">
 		{@render children()}
 	</div>
-	<a href={resolve('/')} class="mt-10 inline-flex min-h-11 items-center font-semibold underline">
-		Back to home
+	<a
+		href={resolve('/[[lang=locale]]', { lang: langParam() })}
+		class="mt-10 inline-flex min-h-11 items-center font-semibold underline"
+	>
+		{m.back_home()}
 	</a>
 </main>
 

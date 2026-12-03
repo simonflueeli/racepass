@@ -11,6 +11,7 @@ import {
 	type FitSession
 } from './fit-summary.ts';
 import { MAX_FIT_DECODE_BYTES } from './limits.ts';
+import { m as i18n } from '#lib/i18n/index.ts';
 
 function ms(v: unknown): number | null {
 	if (v instanceof Date) return v.getTime();
@@ -35,10 +36,10 @@ function sessionOf(m: Record<string, unknown>): FitSession | null {
 
 /** Decode one .FIT file into the plain shape `fit-summary.ts` works on. */
 export function decodeFit(bytes: Uint8Array): FitActivity {
-	if (bytes.byteLength > MAX_FIT_DECODE_BYTES) throw new FitSummaryError('This file is too large.');
+	if (bytes.byteLength > MAX_FIT_DECODE_BYTES) throw new FitSummaryError(i18n.fit_too_large());
 	const copy = bytes.slice();
 	const stream = Stream.fromArrayBuffer(copy.buffer);
-	if (!Decoder.isFIT(stream)) throw new FitSummaryError('This is not a .FIT file.');
+	if (!Decoder.isFIT(stream)) throw new FitSummaryError(i18n.fit_not_fit());
 	const decoder = new Decoder(stream);
 	const { messages, errors } = decoder.read({ mergeHeartRates: true });
 	const records: FitRecord[] = [];
@@ -61,9 +62,7 @@ export function decodeFit(bytes: Uint8Array): FitActivity {
 		.map((s) => sessionOf(s as unknown as Record<string, unknown>))
 		.filter((s): s is FitSession => s !== null);
 	if (!sessions.length && !laps.length && !records.length) {
-		throw new FitSummaryError(
-			errors.length ? 'This .FIT file could not be read.' : 'This file has no activity data.'
-		);
+		throw new FitSummaryError(errors.length ? i18n.fit_unreadable() : i18n.fit_no_data());
 	}
 	records.sort((a, b) => a.tMs - b.tMs);
 	return { sessions, laps, records };

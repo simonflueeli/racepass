@@ -4,6 +4,7 @@
  * lazily in the browser. The raw records never leave the device.
  */
 import type { ActualBikeSection, ActualRace, ActualRunBlock } from '#lib/engine-client.ts';
+import { m as i18n } from '#lib/i18n/index.ts';
 
 /** One session (or lap) of the activity. */
 export interface FitSession {
@@ -155,7 +156,7 @@ function legsFrom(parts: FitSession[]): FoundLegs | null {
 export function findLegs(a: FitActivity): FoundLegs {
 	const found = legsFrom(a.sessions) ?? legsFrom(a.laps);
 	if (!found || (!found.swim && !found.bike && !found.run)) {
-		throw new FitSummaryError('No swim, bike or run found in this file.');
+		throw new FitSummaryError(i18n.fit_no_legs());
 	}
 	return found;
 }

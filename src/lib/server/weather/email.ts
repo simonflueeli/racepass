@@ -1,5 +1,10 @@
-/** Weather email content (M6). Free users get the finish change only, never paid targets. */
+/**
+ * Weather email content (M6). Free users get the finish change only, never paid targets.
+ * Written in the recipient's language (`locale`, from `user.locale`).
+ */
 import type { EmailMessage } from '../email.ts';
+import { m, withLocale, type Locale } from '#lib/i18n/index.ts';
+import { formatPlain } from '#lib/format.ts';
 import {
 	conditionsLine,
 	formatSigned,
@@ -19,41 +24,49 @@ export interface WeatherEmailInput {
 	paid: boolean;
 	raceUrl: string;
 	unsubscribeUrl: string;
+	/** Recipient's language; English when omitted. */
+	locale?: Locale;
 }
 
 const esc = (s: string) =>
 	s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function weatherEmailContent(i: WeatherEmailInput): EmailMessage {
+	return withLocale(i.locale ?? 'en', () => content(i));
+}
+
+function content(i: WeatherEmailInput): EmailMessage {
 	const w = i.weather;
 	const cond = conditionsLine(w);
 	const subject =
 		i.kind === 'forecast'
-			? `Race-week forecast for ${i.raceName}: ${cond}`
-			: `Your ${i.raceName} plan changed with the forecast`;
-	const temps = `Swim ${formatTemp(w.swim.tempC)} · bike ${formatTemp(w.bike.tempC)} · run ${formatTemp(w.run.tempC)}`;
+			? m.wmail_subject_forecast({ race: i.raceName, cond })
+			: m.wmail_subject_change({ race: i.raceName });
+	const temps = m.weather_legs({
+		swim: formatTemp(w.swim.tempC),
+		bike: formatTemp(w.bike.tempC),
+		run: formatTemp(w.run.tempC)
+	});
 	const rain =
 		w.precipProbability !== null
-			? `Rain: ${Math.round(w.precipProbability)}% chance`
+			? m.wmail_rain_pct({ pct: Math.round(w.precipProbability) })
 			: w.precipMm !== null
-				? `Rain: ${w.precipMm} mm during the race`
+				? m.wmail_rain_mm({ mm: formatPlain(w.precipMm, 1) })
 				: null;
-	const vs = i.kind === 'forecast' ? 'than in still air at 20 °C' : 'since our last email';
-	const changes = [`Finish: ${formatSignedDuration(i.delta.finishS)} ${vs}`];
+	const d = formatSignedDuration(i.delta.finishS);
+	const changes = [
+		i.kind === 'forecast' ? m.wmail_finish_vs_still({ d }) : m.wmail_finish_vs_last({ d })
+	];
 	if (i.paid && i.delta.fluidMlPerH !== null) {
-		changes.push(`Fluid: ${formatSigned(i.delta.fluidMlPerH, 'ml/h')}`);
+		changes.push(m.wmail_fluid({ d: formatSigned(i.delta.fluidMlPerH, 'ml/h') }));
 	}
 	if (i.paid && i.delta.carbsGPerH !== null && i.delta.carbsGPerH !== 0) {
-		changes.push(`Carbs: ${formatSigned(i.delta.carbsGPerH, 'g/h')}`);
+		changes.push(m.wmail_carbs({ d: formatSigned(i.delta.carbsGPerH, 'g/h') }));
 	}
-	const intro = i.paid
-		? `We updated your race plan for the forecast: ${cond}.`
-		: `The forecast for your race: ${cond}. Your predicted finish includes it.`;
-	const upsell = i.paid
-		? null
-		: 'With a Race Pass, bike power, run pacing and fuel adapt to the forecast too.';
+	const intro = i.paid ? m.wmail_intro_paid({ cond }) : m.wmail_intro_free({ cond });
+	const upsell = i.paid ? null : m.wmail_upsell();
 	const lines = [
-		'Hi,',
+		m.email_hi(),
 		'',
 		intro,
 		'',
@@ -63,26 +76,23 @@ export function weatherEmailContent(i: WeatherEmailInput): EmailMessage {
 		...changes,
 		'',
 		...(upsell ? [upsell, ''] : []),
-		`Open your plan: ${i.raceUrl}`,
+		`${m.wmail_open_plan()}: ${i.raceUrl}`,
 		'',
-		'Forecast: MET Norway (CC BY 4.0). Forecasts change; check again on race morning.',
-		`Stop weather emails: ${i.unsubscribeUrl}`,
+		m.wmail_source(),
+		`${m.wmail_stop()}: ${i.unsubscribeUrl}`,
 		'',
 		'Pacecard'
 	];
 	const p = (s: string, style = '') => `<p${style ? ` style="${style}"` : ''}>${esc(s)}</p>`;
 	const html = [
-		p('Hi,'),
+		p(m.email_hi()),
 		p(intro),
 		p([temps, ...(rain ? [rain] : [])].join(' · ')),
 		`<p><strong>${changes.map(esc).join('<br>')}</strong></p>`,
 		...(upsell ? [p(upsell)] : []),
-		`<p><a href="${esc(i.raceUrl)}" style="display:inline-block;background:#FF5A1F;color:#0E1116;font-weight:700;padding:14px 22px;border-radius:12px;text-decoration:none">Open your plan</a></p>`,
-		p(
-			'Forecast: MET Norway (CC BY 4.0). Forecasts change; check again on race morning.',
-			'color:#5C6170'
-		),
-		`<p style="color:#5C6170"><a href="${esc(i.unsubscribeUrl)}" style="color:#5C6170">Stop weather emails</a></p>`
+		`<p><a href="${esc(i.raceUrl)}" style="display:inline-block;background:#FF5A1F;color:#0E1116;font-weight:700;padding:14px 22px;border-radius:12px;text-decoration:none">${esc(m.wmail_open_plan())}</a></p>`,
+		p(m.wmail_source(), 'color:#5C6170'),
+		`<p style="color:#5C6170"><a href="${esc(i.unsubscribeUrl)}" style="color:#5C6170">${esc(m.wmail_stop())}</a></p>`
 	].join('');
 	return {
 		to: i.to,

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { resolve } from '$app/paths';
 	import AppShell from '#lib/components/app/AppShell.svelte';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
@@ -9,18 +10,18 @@
 	const copy = $derived(
 		data.kind === 'review'
 			? {
-					title: 'Race review emails',
-					short: 'race review emails',
-					ask: 'Stop the "How did it go?" email after race day? Your review page stays open as before.',
-					button: 'Stop race review emails',
-					done: "Done. You won't get an email after race day any more."
+					title: m.unsub_review_title(),
+					ask: m.unsub_review_ask(),
+					button: m.unsub_review_button(),
+					done: m.unsub_review_done(),
+					invalid: m.unsub_review_invalid()
 				}
 			: {
-					title: 'Weather emails',
-					short: 'weather emails',
-					ask: 'Stop the race-week forecast emails? Your plans still update for the forecast.',
-					button: 'Stop weather emails',
-					done: "Done. You won't get race-week weather emails any more."
+					title: m.unsub_weather_title(),
+					ask: m.unsub_weather_ask(),
+					button: m.unsub_weather_button(),
+					done: m.unsub_weather_done(),
+					invalid: m.unsub_weather_invalid()
 				}
 	);
 </script>
@@ -36,13 +37,14 @@
 		<h1 class="num text-[44px] leading-[0.95] font-extrabold uppercase">{copy.title}</h1>
 		{#if form?.done}
 			<p role="status" class="mt-3 text-[15px]">
-				{copy.done} Turn them back on in
-				<a class="underline" href={resolve('/account')}>your account</a>.
+				{copy.done}
+				{m.unsub_turn_back_on()}
+				<a class="underline" href={resolve('/account')}>{m.unsub_your_account()}</a>.
 			</p>
 		{:else if !data.valid || form?.error}
 			<p role="alert" class="mt-3 text-[15px]">
-				This link is not valid. You can turn {copy.short} off in
-				<a class="underline" href={resolve('/account')}>your account</a>.
+				{copy.invalid}
+				<a class="underline" href={resolve('/account')}>{m.unsub_your_account()}</a>.
 			</p>
 		{:else}
 			<p class="mt-3 text-[15px]">{copy.ask}</p>

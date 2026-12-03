@@ -3,7 +3,17 @@
  * and the fuel timeline. Tables continue on a new page (with their header repeated) when a long
  * course does not fit, so the usual plan is exactly two pages and nothing overflows the margins.
  */
-import { formatDate, formatDuration, formatHM, formatKm, formatPace } from '#lib/format.ts';
+import {
+	distanceTypeLabel,
+	formatDate,
+	formatDecimal,
+	formatDuration,
+	formatHM,
+	formatKm,
+	formatPace
+} from '#lib/format.ts';
+import { m } from '#lib/i18n/index.ts';
+import { bikeCue, fuelNote, fuelWhat, runBlockLabel } from '#lib/i18n/engine-text.ts';
 import { Builder, COLORS, type Face, type Measure, type Page } from './draw.ts';
 import { clockAt, hasPower, km, km1, type ExportPlan } from './data.ts';
 import { sectionTargetShort, sectionTerrain } from '#lib/plan-format.ts';
@@ -114,7 +124,7 @@ class Flow {
 			const n = Math.max(1, ...lines.map((l) => l.length));
 			const h = 3 + n * LINE_H + 0.6;
 			if (this.ensure(h)) {
-				this.heading(`${title} (continued)`);
+				this.heading(m.pdf_continued({ title }));
 				this.header(cols);
 			}
 			const b = this.b;
@@ -150,7 +160,7 @@ function summary(f: Flow, d: ExportPlan) {
 	b.text({
 		x: M,
 		y: M + 3,
-		text: 'PACECARD · RACE PLAN',
+		text: m.pdf_header(),
 		size: 2.7,
 		face: 'bold',
 		fill: COLORS.accentDark,
@@ -159,7 +169,7 @@ function summary(f: Flow, d: ExportPlan) {
 	b.text({
 		x: M + CW,
 		y: M + 3,
-		text: `Race Pass · plan v${d.planVersion}`,
+		text: m.pdf_plan_version({ v: d.planVersion }),
 		size: 2.7,
 		fill: COLORS.muted,
 		anchor: 'end'
@@ -176,9 +186,13 @@ function summary(f: Flow, d: ExportPlan) {
 	});
 	const meta = [
 		formatDate(d.race.date),
-		`start ${d.race.startTime}`,
-		d.race.distanceType === 'custom' ? 'custom distance' : d.race.distanceType,
-		`swim ${formatKm(d.distances.swimM)} km · bike ${formatKm(d.distances.bikeM)} km · run ${formatKm(d.distances.runM)} km`,
+		m.pdf_start({ time: d.race.startTime }),
+		distanceTypeLabel(d.race.distanceType),
+		m.pdf_distances({
+			swim: formatKm(d.distances.swimM),
+			bike: formatKm(d.distances.bikeM),
+			run: formatKm(d.distances.runM)
+		}),
 		`+${Math.round(d.course.gainM)} m`
 	]
 		.filter(Boolean)
@@ -190,7 +204,7 @@ function summary(f: Flow, d: ExportPlan) {
 	b.text({
 		x: M,
 		y: top + 3,
-		text: 'PREDICTED FINISH',
+		text: m.pdf_predicted_finish(),
 		size: 2.5,
 		face: 'bold',
 		fill: COLORS.muted,
@@ -200,27 +214,27 @@ function summary(f: Flow, d: ExportPlan) {
 	b.text({
 		x: M,
 		y: top + 26,
-		text: `Likely ${formatHM(p.rangeS[0])} – ${formatHM(p.rangeS[1])}`,
+		text: m.pdf_likely({ from: formatHM(p.rangeS[0]), to: formatHM(p.rangeS[1]) }),
 		size: 3.2,
 		fill: COLORS.muted
 	});
 
 	const power = hasPower(p);
 	const stats: [string, string][] = [
-		['Swim', `${formatPace(p.swim.paceSPer100m)} /100 m`],
+		[m.leg_swim(), `${formatPace(p.swim.paceSPer100m)} /100 m`],
 		power
-			? ['Bike average', `${Math.round(p.bike.avgW ?? 0)} W`]
-			: ['Bike average', `${p.bike.avgKmh.toFixed(1)} km/h`],
+			? [m.pdf_bike_average(), `${Math.round(p.bike.avgW ?? 0)} W`]
+			: [m.pdf_bike_average(), `${formatDecimal(p.bike.avgKmh, 1)} km/h`],
 		power
 			? [
 					'NP · IF',
-					`${Math.round(p.bike.npW ?? 0)} W · ${p.bike.intensityFactor?.toFixed(2) ?? '–'}`
+					`${Math.round(p.bike.npW ?? 0)} W · ${p.bike.intensityFactor !== null ? formatDecimal(p.bike.intensityFactor, 2) : '–'}`
 				]
-			: ['Bike targets', 'speed (no power)'],
-		['Run average', `${formatPace(p.run.avgPaceSPerKm)} /km`],
-		['Carbs', `${Math.round(p.fuel.carbsGPerH)} g / h`],
+			: [m.pdf_bike_targets(), m.pdf_speed_no_power()],
+		[m.pdf_run_average(), `${formatPace(p.run.avgPaceSPerKm)} /km`],
+		[m.pdf_carbs(), `${Math.round(p.fuel.carbsGPerH)} g / h`],
 		[
-			'Fluid · sodium',
+			m.pdf_fluid_sodium(),
 			`${Math.round(p.fuel.fluidMlPerH)} ml · ${Math.round(p.fuel.sodiumMgPerH)} mg`
 		]
 	];
@@ -247,18 +261,18 @@ function summary(f: Flow, d: ExportPlan) {
 	b.text({
 		x: M,
 		y: sy + 3,
-		text: 'SPLITS',
+		text: m.pdf_splits(),
 		size: 2.5,
 		face: 'bold',
 		fill: COLORS.muted,
 		tracking: 0.06
 	});
 	const legs: [string, number, string][] = [
-		[`Swim ${km1(d.distances.swimM)} km`, p.swimS, COLORS.swim],
+		[`${m.leg_swim()} ${km1(d.distances.swimM)} km`, p.swimS, COLORS.swim],
 		['T1', p.t1S, '#C9CCD3'],
-		[`Bike ${km1(d.distances.bikeM)} km`, p.bikeS, COLORS.accent],
+		[`${m.leg_bike()} ${km1(d.distances.bikeM)} km`, p.bikeS, COLORS.accent],
 		['T2', p.t2S, '#C9CCD3'],
-		[`Run ${km1(d.distances.runM)} km`, p.runS, COLORS.ink]
+		[`${m.leg_run()} ${km1(d.distances.runM)} km`, p.runS, COLORS.ink]
 	];
 	let bx = M;
 	for (const [, s, color] of legs) {
@@ -283,7 +297,7 @@ function summary(f: Flow, d: ExportPlan) {
 		b.text({
 			x,
 			y: sy + 25.5,
-			text: `done ${clockAt(d.race.startTime, clock)}`,
+			text: m.pdf_done({ clock: clockAt(d.race.startTime, clock) }),
 			size: 2.6,
 			fill: COLORS.muted,
 			maxW: cw - 2
@@ -297,34 +311,34 @@ function bikeTable(f: Flow, d: ExportPlan) {
 	const multi = d.course.loops > 1 || p.bike.sections.some((s) => s.loop > 1);
 	const sub = [
 		hasPower(p) && p.bike.npW !== null ? `NP ${Math.round(p.bike.npW)} W` : '',
-		p.bike.intensityFactor !== null ? `IF ${p.bike.intensityFactor.toFixed(2)}` : '',
-		`${p.bike.avgKmh.toFixed(1)} km/h average`,
-		hasPower(p) ? '' : 'no power data: speed targets'
+		p.bike.intensityFactor !== null ? `IF ${formatDecimal(p.bike.intensityFactor, 2)}` : '',
+		m.pdf_kmh_average({ kmh: formatDecimal(p.bike.avgKmh, 1) }),
+		hasPower(p) ? '' : m.pdf_no_power()
 	]
 		.filter(Boolean)
 		.join(' · ');
 	const loops = Math.max(1, d.course.loops);
 	f.table(
-		`Bike · ${km1(d.distances.bikeM)} km${multi ? ` · ${loops} loops` : ''}`,
+		`${m.leg_bike()} · ${km1(d.distances.bikeM)} km${multi ? ` · ${m.pdf_loops({ n: loops })}` : ''}`,
 		sub,
 		[
 			{ title: 'Km', w: 18, face: 'semi' },
-			{ title: 'Section', w: 38 },
-			{ title: 'Target', w: 22, face: 'numx', align: 'end' },
-			{ title: 'Speed', w: 18, align: 'end' },
-			{ title: 'Time', w: 16, align: 'end' },
-			{ title: 'Cue', w: CW - 112, wrap: true }
+			{ title: m.desktop_th_section(), w: 38 },
+			{ title: m.desktop_th_target(), w: 22, face: 'numx', align: 'end' },
+			{ title: m.desktop_th_speed(), w: 18, align: 'end' },
+			{ title: m.pdf_th_time(), w: 16, align: 'end' },
+			{ title: m.desktop_th_cue(), w: CW - 112, wrap: true }
 		],
 		p.bike.sections.map((s) => {
 			const t = sectionTargetShort(s);
 			return {
 				cells: [
 					`${km(s.startM)}–${km(s.endM)}`,
-					multi ? `L${s.loop} · ${sectionTerrain(s)}` : sectionTerrain(s),
+					multi ? `${m.pdf_loop_short({ n: s.loop })} · ${sectionTerrain(s)}` : sectionTerrain(s),
 					t.text,
-					`${s.speedKmh.toFixed(1)} km/h`,
+					`${formatDecimal(s.speedKmh, 1)} km/h`,
 					formatDuration(s.durationS, 'ms'),
-					s.cue
+					bikeCue(s)
 				],
 				colors: [undefined, undefined, t.kind === 'cap' ? COLORS.accentDark : undefined],
 				fill: s.kind === 'climb' ? COLORS.ground : undefined
@@ -337,14 +351,14 @@ function runTable(f: Flow, d: ExportPlan) {
 	const p = d.plan;
 	let t = p.swimS + p.t1S + p.bikeS + p.t2S;
 	f.table(
-		`Run · ${km1(d.distances.runM)} km`,
-		`average ${formatPace(p.run.avgPaceSPerKm)} /km`,
+		`${m.leg_run()} · ${km1(d.distances.runM)} km`,
+		m.pdf_run_average_sub({ pace: formatPace(p.run.avgPaceSPerKm) }),
 		[
 			{ title: 'Km', w: 30, face: 'semi' },
-			{ title: 'Block', w: 50 },
-			{ title: 'Pace', w: 30, face: 'numx', align: 'end' },
-			{ title: 'Time', w: 30, align: 'end' },
-			{ title: 'Clock at end', w: CW - 140, align: 'end' }
+			{ title: m.pdf_th_block(), w: 50 },
+			{ title: m.pdf_th_pace(), w: 30, face: 'numx', align: 'end' },
+			{ title: m.pdf_th_time(), w: 30, align: 'end' },
+			{ title: m.pdf_th_clock_end(), w: CW - 140, align: 'end' }
 		],
 		p.run.blocks.map((bl) => {
 			const s = (bl.paceSPerKm * (bl.endM - bl.startM)) / 1000;
@@ -352,7 +366,7 @@ function runTable(f: Flow, d: ExportPlan) {
 			return {
 				cells: [
 					`${km1(bl.startM)}–${km1(bl.endM)}`,
-					bl.label[0].toUpperCase() + bl.label.slice(1),
+					((l) => l[0].toUpperCase() + l.slice(1))(runBlockLabel(bl.label)),
 					`${formatPace(bl.paceSPerKm)} /km`,
 					formatDuration(s, 'ms'),
 					clockAt(d.race.startTime, t)
@@ -365,17 +379,17 @@ function runTable(f: Flow, d: ExportPlan) {
 function fuelTable(f: Flow, d: ExportPlan) {
 	const fuel = d.plan.fuel;
 	f.table(
-		`Fuel · ${Math.round(fuel.carbsGPerH)} g carbs / h`,
-		`${Math.round(fuel.fluidMlPerH)} ml fluid · ${Math.round(fuel.sodiumMgPerH)} mg sodium per hour`,
+		m.pdf_fuel_title({ g: Math.round(fuel.carbsGPerH) }),
+		m.pdf_fuel_sub({ ml: Math.round(fuel.fluidMlPerH), mg: Math.round(fuel.sodiumMgPerH) }),
 		[
-			{ title: 'Race', w: 14, face: 'semi' },
-			{ title: 'Clock', w: 14 },
-			{ title: 'Where', w: 18 },
-			{ title: 'What', w: 46, face: 'semi', wrap: true },
-			{ title: 'Note', w: CW - 134, wrap: true },
-			{ title: 'Carbs', w: 12, align: 'end' },
-			{ title: 'Caff.', w: 13, align: 'end' },
-			{ title: 'Fluid', w: 15, align: 'end' }
+			{ title: m.pdf_th_race(), w: 14, face: 'semi' },
+			{ title: m.pdf_th_clock(), w: 14 },
+			{ title: m.pdf_th_where(), w: 18 },
+			{ title: m.pdf_th_what(), w: 46, face: 'semi', wrap: true },
+			{ title: m.pdf_th_note(), w: CW - 134, wrap: true },
+			{ title: m.fuel_th_carbs(), w: 12, align: 'end' },
+			{ title: m.pdf_th_caff(), w: 13, align: 'end' },
+			{ title: m.fuel_th_fluid(), w: 15, align: 'end' }
 		],
 		[...fuel.items]
 			.sort((a, b) => a.atS - b.atS)
@@ -383,9 +397,11 @@ function fuelTable(f: Flow, d: ExportPlan) {
 				cells: [
 					i.atS < 0 ? `−${formatHM(-i.atS)}` : formatHM(i.atS),
 					clockAt(d.race.startTime, i.atS),
-					i.leg === 'pre' ? 'Morning' : `${i.leg === 'bike' ? 'Bike' : 'Run'} km ${km(i.atM ?? 0)}`,
-					i.aidStation ? `${i.what} (aid)` : i.what,
-					i.note,
+					i.leg === 'pre'
+						? m.pdf_morning()
+						: `${i.leg === 'bike' ? m.leg_bike() : m.leg_run()} km ${km(i.atM ?? 0)}`,
+					i.aidStation ? m.pdf_aid_suffix({ what: fuelWhat(i) }) : fuelWhat(i),
+					fuelNote(i),
 					i.carbsG ? `${Math.round(i.carbsG)} g` : '',
 					i.caffeineMg ? `${Math.round(i.caffeineMg)} mg` : '',
 					i.fluidMl ? `${Math.round(i.fluidMl)} ml` : ''
@@ -393,9 +409,7 @@ function fuelTable(f: Flow, d: ExportPlan) {
 				fill: i.aidStation ? COLORS.ground : undefined
 			}))
 	);
-	const note =
-		"Test this in a long brick session first. Don't drink more than you sweat: your sweat rate is " +
-		`about ${d.athlete.sweatLPerH.toFixed(1)} L per hour, and this plan stays at or below it.`;
+	const note = m.fuel_safety({ sweat: formatDecimal(d.athlete.sweatLPerH, 1) });
 	const lines = f.b.wrap(note, 'text', 2.9, CW, 3);
 	f.ensure(lines.length * 4 + 2);
 	lines.forEach((ln, i) => {
@@ -425,7 +439,7 @@ export function layoutPlanPdf(d: ExportPlan, measure: Measure): Page[] {
 		b.text({
 			x: M + CW,
 			y: FOOTER_Y,
-			text: `Page ${i + 1} of ${total}`,
+			text: m.pdf_page({ i: i + 1, n: total }),
 			size: 2.5,
 			fill: COLORS.muted,
 			anchor: 'end'

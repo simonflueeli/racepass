@@ -1,7 +1,9 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { langParam } from '#lib/i18n/href.ts';
 	import AppShell from '#lib/components/app/AppShell.svelte';
 	import Cta from '#lib/components/app/Cta.svelte';
 	import { clearDraft, loadDraft } from '#lib/draft/store.ts';
@@ -54,26 +56,26 @@
 		}).catch(() => null);
 		if (!res) {
 			busy = false;
-			error = 'Could not reach the server. Try again.';
+			error = m.pass_err_server();
 			return;
 		}
 		if (res.status === 401) return void (await toLogin(k));
 		if (res.status === 409) {
 			busy = false;
 			alreadyHave = true;
-			note = 'You already have access';
+			note = m.pass_already();
 			return;
 		}
 		if (!res.ok) {
 			busy = false;
 			const body = (await res.json().catch(() => ({}))) as { message?: string };
-			error = body.message || 'Could not start checkout. Try again.';
+			error = body.message || m.pass_err_checkout();
 			return;
 		}
 		const { url, fellBack } = await res.json<{ url: string; fellBack?: boolean }>();
 		if (fellBack) {
 			// CHF was asked for but only the EUR price is configured: say so before leaving.
-			note = 'CHF pricing is not available yet. Your payment will be in EUR.';
+			note = m.pass_chf_fallback();
 			await new Promise((r) => setTimeout(r, 2500));
 		}
 		location.href = url;
@@ -84,7 +86,7 @@
 		error = note = '';
 		needsDraft = false;
 		if (!consent) {
-			error = 'Please tick the box: we need your consent to give you immediate access.';
+			error = m.pass_err_consent();
 			return;
 		}
 		busy = true;
@@ -144,36 +146,36 @@
 		else void goto(resolve('/plan/new'));
 	}
 
-	const features = [
+	const features = $derived([
 		{
 			bg: '#FF5A1F',
 			stroke: '#0E1116',
-			title: 'Watts for every climb and descent',
-			sub: 'Targets per section of your course',
+			title: m.pass_f1_title(),
+			sub: m.pass_f1_sub(),
 			icon: 'M3 17l6-6 4 4 8-8'
 		},
 		{
 			bg: '#0E1116',
 			stroke: '#FFFFFF',
-			title: 'Fuel timeline',
-			sub: 'Matched to your splits and the aid stations',
+			title: m.pass_f2_title(),
+			sub: m.pass_f2_sub(),
 			icon: 'M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l3 2'
 		},
 		{
 			bg: '#2F6BFF',
 			stroke: '#FFFFFF',
-			title: 'Race-week weather update',
-			sub: 'Wind and heat adjust your targets',
+			title: m.pass_f3_title(),
+			sub: m.pass_f3_sub(),
 			icon: 'M3 8h11a3 3 0 1 0-3-3M3 12h15a3 3 0 1 1-3 3'
 		},
 		{
 			bg: '#FFFFFF',
 			stroke: '#0E1116',
-			title: 'Stickers, lock screen & cheer link',
-			sub: 'Plus a review after the race',
+			title: m.pass_f4_title(),
+			sub: m.pass_f4_sub(),
 			icon: 'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM8 8h8M8 12h8'
 		}
-	];
+	]);
 </script>
 
 <svelte:head><title>Race Pass · Pacecard</title></svelte:head>
@@ -182,7 +184,7 @@
 	<header class="flex justify-end px-4 pt-3.5">
 		<button
 			type="button"
-			aria-label="Close"
+			aria-label={m.close()}
 			onclick={close}
 			class="flex h-11 w-11 items-center justify-center rounded-full border-0 bg-[#E6E6E0]"
 		>
@@ -208,10 +210,10 @@
 			</div>
 		{/if}
 		<div class="text-[13px] font-semibold text-accent-dark" data-testid="pass-prediction">
-			{freeTime ? `Your free prediction: ${freeTime}` : 'Your free prediction is ready'}
+			{freeTime ? m.pass_free_prediction({ time: freeTime }) : m.pass_free_ready()}
 		</div>
 		<h1 class="mt-2 num text-[52px] leading-[0.9] font-extrabold uppercase">
-			Now race<br />the plan
+			{m.pass_h1_1()}<br />{m.pass_h1_2()}
 		</h1>
 	</div>
 
@@ -246,7 +248,7 @@
 	<div class="mx-4 mt-[22px] flex justify-end">
 		<CurrencySwitch value={currency} onchange={pickCurrency} />
 	</div>
-	<div role="radiogroup" aria-label="Choose a pass" class="mx-4 mt-2 flex flex-col gap-2">
+	<div role="radiogroup" aria-label={m.pass_choose()} class="mx-4 mt-2 flex flex-col gap-2">
 		<button
 			type="button"
 			role="radio"
@@ -264,7 +266,7 @@
 			></span>
 			<span class="grow">
 				<b class="text-[15px]">Race Pass</b><span class="block text-xs text-muted">
-					This race only
+					{m.pass_race_only()}
 				</span>
 			</span>
 			<span class="num text-[30px] font-extrabold">{formatPrice(currency, 'race_pass')}</span>
@@ -289,9 +291,9 @@
 				<span
 					class="ml-1 rounded-[5px] bg-[#FFE3D6] px-1.5 py-0.5 text-[11px] font-bold text-[#8A2C07]"
 				>
-					3+ RACES
+					{m.pass_3_races()}
 				</span>
-				<span class="block text-xs text-muted">Unlimited races for 12 months</span>
+				<span class="block text-xs text-muted">{m.pass_unlimited()}</span>
 			</span>
 			<span class="num text-[30px] font-extrabold">{formatPrice(currency, 'season_pass')}</span>
 		</button>
@@ -304,16 +306,15 @@
 				data-testid="already-have-access"
 				class="mb-3 rounded-2xl bg-white px-4 py-3 text-center text-sm font-semibold"
 			>
-				You already have access
+				{m.pass_already()}
 			</div>
-			<Cta href={resolve('/races/[id]', { id: data.race.id })}>Open my race plan</Cta>
+			<Cta href={resolve('/races/[id]', { id: data.race.id })}>{m.pass_open_plan()}</Cta>
 		{:else}
 			{#if data.seasonUntil && !data.race}
 				<p class="mb-3 text-center text-[13px] text-muted">
-					Your Season Pass is active until {formatDate(
-						new Date(data.seasonUntil).toISOString().slice(0, 10),
-						true
-					)}.
+					{m.pass_season_until({
+						date: formatDate(new Date(data.seasonUntil).toISOString().slice(0, 10), true)
+					})}
 				</p>
 			{/if}
 			<label class="mb-3 flex items-start gap-3 text-[13px] leading-snug text-[#3F4450]">
@@ -324,17 +325,18 @@
 					class="mt-0.5 h-5 w-5 shrink-0 accent-[#0E1116]"
 				/>
 				<span>
-					I want immediate access to the digital content and I understand that I waive my 14-day
-					right of withdrawal once it is delivered.
-					<a href={resolve('/terms')} class="underline">Terms</a>
+					{m.pass_consent()}
+					<a href={resolve('/[[lang=locale]]/terms', { lang: langParam() })} class="underline">
+						{m.footer_terms()}
+					</a>
 				</span>
 			</label>
 			<Cta onclick={() => void buy()} disabled={busy}>
 				{busy
-					? 'Opening checkout…'
+					? m.pass_opening()
 					: choice === 'race'
-						? `Get Race Pass · ${formatPrice(currency, 'race_pass')}`
-						: `Get Season Pass · ${formatPrice(currency, 'season_pass')}`}
+						? `${m.race_get_pass()} · ${formatPrice(currency, 'race_pass')}`
+						: `${m.pass_get_season()} · ${formatPrice(currency, 'season_pass')}`}
 			</Cta>
 			<p role="status" class="mt-2 min-h-5 text-center text-[13px] font-semibold text-accent-dark">
 				{note}
@@ -344,19 +346,19 @@
 			{/if}
 			{#if needsDraft}
 				<p role="alert" class="text-center text-xs font-medium text-[#B42318]">
-					Build your race plan first, then get the Race Pass for it.
-					<a href={resolve('/plan/new')} class="underline">Start a plan</a>
+					{m.pass_needs_draft()}
+					<a href={resolve('/plan/new')} class="underline">{m.pass_start_plan()}</a>
 				</p>
 			{/if}
 		{/if}
 		<div class="mt-1 flex items-center justify-between px-1 text-xs text-muted">
-			<span>One-time payment. No subscription.</span>
+			<span>{m.race_one_time()}</span>
 			<!-- eslint-disable svelte/no-navigation-without-resolve -- login lives outside the route types -->
 			<a
 				href="/login?next=/races"
 				class="flex min-h-11 items-center px-1 text-xs font-semibold text-[#3F4450] underline"
 			>
-				Restore purchase
+				{m.pass_restore()}
 			</a>
 			<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		</div>

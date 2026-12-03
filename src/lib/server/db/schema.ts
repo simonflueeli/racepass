@@ -32,6 +32,11 @@ export const user = sqliteTable('user', {
 	weatherEmails: integer('weather_emails', { mode: 'boolean' }).notNull().default(true),
 	/** Post-race nudge email ("How did it go?"). On by default; same unsubscribe mechanism. */
 	reviewEmails: integer('review_emails', { mode: 'boolean' }).notNull().default(true),
+	/**
+	 * UI and email language ('en' | 'de'). Set at sign-up from the page's language, changed on
+	 * /account. Null (accounts from before migration 0006): cookie / browser, emails in English.
+	 */
+	locale: text('locale'),
 	createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(now()),
 	updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(now())
 });

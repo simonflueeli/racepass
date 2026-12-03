@@ -1,12 +1,13 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import type { RacePlan } from '#lib/engine-client.ts';
 
 	let { fuel }: { fuel: RacePlan['fuel'] } = $props();
 
 	const tiles = $derived([
-		{ id: 'carbs', value: fuel.carbsGPerH, unit: 'g', label: 'carbs / h on bike', dark: true },
-		{ id: 'fluid', value: fuel.fluidMlPerH, unit: 'ml', label: 'fluid / h', dark: false },
-		{ id: 'sodium', value: fuel.sodiumMgPerH, unit: 'mg', label: 'sodium / h', dark: false }
+		{ id: 'carbs', value: fuel.carbsGPerH, unit: 'g', label: m.fuel_tile_carbs(), dark: true },
+		{ id: 'fluid', value: fuel.fluidMlPerH, unit: 'ml', label: m.fuel_tile_fluid(), dark: false },
+		{ id: 'sodium', value: fuel.sodiumMgPerH, unit: 'mg', label: m.fuel_tile_sodium(), dark: false }
 	]);
 </script>
 

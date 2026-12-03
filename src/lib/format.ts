@@ -1,4 +1,10 @@
-/** Display formatting and parsing for the UI edge. The engine itself works in SI units. */
+/**
+ * Display formatting and parsing for the UI edge. The engine itself works in SI units.
+ * Numbers and dates follow the current locale (`#lib/i18n`): "1,234.5" / "1.234,5",
+ * "14 Jun 2027" / "14. Juni 2027". Clock-style times ("4:56:00", paces "4:25") are the same in
+ * every locale. Pass `locale` to format for someone else (emails).
+ */
+import { currentLocale, intlTag, m, type Locale } from '#lib/i18n/index.ts';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 
@@ -48,27 +54,74 @@ export function parseNumber(input: string): number | null {
 	return Number(text);
 }
 
-/** Metres as kilometres with `digits` decimals ("90.2"). Thousands are grouped ("1,234.5"). */
-export function formatKm(m: number, digits = 1): string {
-	return (m / 1000).toLocaleString('en-US', {
+/** A number with exactly `digits` decimals in the locale ("0.80" / "0,80"), grouped. */
+export function formatDecimal(n: number, digits = 1, locale?: Locale): string {
+	return n.toLocaleString(intlTag(locale), {
 		minimumFractionDigits: digits,
 		maximumFractionDigits: digits
 	});
 }
 
-/** Whole metres with thousands grouping ("1,082"). */
-export function formatMeters(m: number): string {
-	return Math.round(m).toLocaleString('en-US', { maximumFractionDigits: 0 });
+/** A number as short as possible, no grouping ("21.1", "90" / "21,1", "90"). */
+export function formatPlain(n: number, maxDigits = 3, locale?: Locale): string {
+	return n.toLocaleString(intlTag(locale), {
+		maximumFractionDigits: maxDigits,
+		useGrouping: false
+	});
+}
+
+/** A whole number with thousands grouping ("1,082" / "1.082"). */
+export function formatInt(n: number, locale?: Locale): string {
+	return Math.round(n).toLocaleString(intlTag(locale), { maximumFractionDigits: 0 });
+}
+
+/** Metres as kilometres with `digits` decimals ("90.2" / "90,2"). Thousands are grouped. */
+export function formatKm(m: number, digits = 1, locale?: Locale): string {
+	return formatDecimal(m / 1000, digits, locale);
+}
+
+/** Whole metres with thousands grouping ("1,082" / "1.082"). */
+export function formatMeters(m: number, locale?: Locale): string {
+	return formatInt(m, locale);
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** "2027-06-14" -> "14 Jun 2027" (or "14 Jun" with `withYear: false`). Empty string if invalid. */
-export function formatDate(iso: string, withYear = true): string {
-	const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-	if (!m) return '';
-	const month = MONTHS[Number(m[2]) - 1];
-	if (!month) return '';
-	const base = `${Number(m[3])} ${month}`;
-	return withYear ? `${base} ${m[1]}` : base;
+/** Parts of an ISO date ("2027-06-14"), or null when invalid. */
+export function isoParts(
+	iso: string | null | undefined
+): { y: number; m: number; d: number } | null {
+	const r = iso ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso) : null;
+	if (!r) return null;
+	const [y, m, d] = [Number(r[1]), Number(r[2]), Number(r[3])];
+	if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+	return { y, m, d };
+}
+
+/**
+ * "2027-06-14" -> "14 Jun 2027" / "14. Juni 2027" (without the year with `withYear: false`).
+ * Empty string if invalid.
+ */
+export function formatDate(iso: string, withYear = true, locale: Locale = currentLocale()): string {
+	const p = isoParts(iso);
+	if (!p) return '';
+	if (locale === 'en') {
+		const base = `${p.d} ${MONTHS[p.m - 1]}`;
+		return withYear ? `${base} ${p.y}` : base;
+	}
+	return new Date(Date.UTC(p.y, p.m - 1, p.d)).toLocaleDateString(intlTag(locale), {
+		timeZone: 'UTC',
+		day: 'numeric',
+		month: 'long',
+		...(withYear ? { year: 'numeric' } : {})
+	});
+}
+
+/** "70.3", "full", "custom distance" (en) / "70.3", "Langdistanz", "eigene Distanz" (de). */
+export function distanceTypeLabel(t: string): string {
+	if (t === 'sprint') return m.distance_sprint();
+	if (t === 'olympic') return m.distance_olympic();
+	if (t === 'full') return m.distance_full();
+	if (t === 'custom') return m.distance_custom();
+	return t;
 }

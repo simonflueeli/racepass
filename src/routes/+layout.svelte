@@ -6,9 +6,19 @@
 	import archivoLatin from '#lib/assets/fonts/archivo-latin.woff2?url';
 	import favicon from '#lib/assets/favicon.svg';
 	import OfflineIndicator from '#lib/components/app/OfflineIndicator.svelte';
+	import { browser } from '$app/env';
+	import { clientLocale } from '#lib/i18n/client-locale.svelte.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	// The browser renders messages in the page's locale (root layout data, overridden by the
+	// marketing pages' URL and the cheer page's athlete locale). Set before the children render.
+	if (browser) clientLocale.current = page.data.locale;
+	$effect.pre(() => {
+		clientLocale.current = page.data.locale;
+		document.documentElement.lang = page.data.locale;
+	});
 
 	// The pages the service worker keeps for race day (see #lib/sw/policy.ts).
 	const savedOffline = $derived(page.route.id?.startsWith('/races') ?? false);

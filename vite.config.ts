@@ -3,6 +3,7 @@ import { defineConfig } from 'vitest/config';
 import adapter from '@sveltejs/adapter-cloudflare';
 import { sveltekit } from '@sveltejs/kit/vite';
 import type { Plugin } from 'vite';
+import { paraglideVitePlugin } from '@inlang/paraglide-js';
 
 /**
  * Hashed client chunks that hold only the lazily loaded .FIT decoder (`@garmin/fitsdk` +
@@ -39,6 +40,16 @@ function lazyChunks(): Plugin {
 
 export default defineConfig({
 	plugins: [
+		// Compiles messages/{en,de}.json into tree-shakable message functions (src/lib/paraglide,
+		// generated, not committed). Locale detection is ours (#lib/i18n): only the
+		// `globalVariable` strategy is compiled in, and getLocale is overwritten at startup.
+		paraglideVitePlugin({
+			project: './project.inlang',
+			outdir: './src/lib/paraglide',
+			strategy: ['globalVariable', 'baseLocale'],
+			outputStructure: 'message-modules',
+			emitTsDeclarations: true
+		}),
 		lazyChunks(),
 		tailwindcss(),
 		sveltekit({
@@ -48,6 +59,9 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter(),
+			// The German marketing pages (/de, /de/privacy, /de/terms) are reached only through the
+			// language switch and hreflang links: list them so they are always prerendered.
+			prerender: { entries: ['*', '/de', '/de/privacy', '/de/terms'] },
 			// SvelteKit adds nonces (dynamic pages) or hashes (prerendered pages, via <meta>) for its own
 			// inline scripts and styles. No Stripe JS (Checkout is a redirect) and no Google JS (sign-in
 			// is a redirect). Fonts are self-hosted. Same-origin service worker and

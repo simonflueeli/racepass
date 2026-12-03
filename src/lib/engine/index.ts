@@ -20,6 +20,7 @@ import {
 import { calibrate as calibrateImpl, reviewRace as reviewRaceImpl } from './review';
 
 export type * from './types';
+export { EngineError, type EngineErrorKey } from './errors';
 
 /** Bump whenever engine outputs change. */
 export { ENGINE_VERSION } from './version';

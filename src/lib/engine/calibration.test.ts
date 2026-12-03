@@ -19,9 +19,9 @@ describe('calibration gate (mockup example, physics-based bike)', () => {
 	const course = mockupCourse();
 	const plan = buildPlan(course, mockupSetup, mockupAthlete);
 
-	it('uses engine 1.3.0', () => {
-		expect(plan.engineVersion).toBe('1.3.0');
-		expect(ENGINE_VERSION).toBe('1.3.0');
+	it('uses engine 1.3.1', () => {
+		expect(plan.engineVersion).toBe('1.3.1');
+		expect(ENGINE_VERSION).toBe('1.3.1');
 	});
 
 	it('total is plausible: 4:54:00 – 5:06:00, legs add up, range around it', () => {

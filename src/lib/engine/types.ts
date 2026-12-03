@@ -6,6 +6,89 @@
 
 export type DistanceType = 'sprint' | 'olympic' | '70.3' | 'full' | 'custom';
 
+// ---------- Text keys (engine 1.3.1) ----------
+
+/**
+ * Stable id + parameters for an English text the engine produces, so the UI can show it in the
+ * reader's language (`#lib/i18n/engine-text.ts`). The English strings stay in the outputs too
+ * (older clients, logs). Outputs stored before engine 1.3.1 have no keys: the UI then shows the
+ * English text. Numbers in `params` are raw (not formatted).
+ */
+export interface EngineText<K extends string = string> {
+	key: K;
+	params?: Record<string, string | number>;
+}
+
+export type SectionLabelKey = 'climb' | 'descent' | 'rolling' | 'runIn' | 'flat';
+
+/**
+ * Parts of a bike cue, in order. English joins them with ". " (", " before `headwind`):
+ * loopRepeat {loop}, easyGear, one base cue, headwind, aidAt {label, km}, noPowerHold {kmh}.
+ */
+export type BikeCueKey =
+	| 'loopRepeat'
+	| 'easyGear'
+	| 'seatedNoChase'
+	| 'shortStayAero'
+	| 'headwind'
+	| 'spinRecoverEat'
+	| 'easeOffT2'
+	| 'smoothEatBeforeLoop'
+	| 'smoothOverTops'
+	| 'settleWaterOnly'
+	| 'stayAeroSteady'
+	| 'aidAt'
+	| 'noPowerHold';
+
+export type FuelWhatKey =
+	| 'breakfast'
+	| 'gelWithWater'
+	| 'bottleCarbMixSip'
+	| 'waterSip'
+	| 'waterOnly'
+	| 'swapBottle'
+	| 'bottleN'
+	| 'caffeineGel'
+	| 'barTwoHalves'
+	| 'gel'
+	| 'gelThenFluids'
+	| 'grabWater'
+	| 'waterEveryAid'
+	| 'colaToFinish';
+
+/** Fuel notes; bike notes also carry `params.km` (English: "km 23 · <note>"). */
+export type FuelNoteKey =
+	| 'breakfastFood'
+	| 'inStartPen'
+	| 'sipsBeforeT2'
+	| 'letHrSettle'
+	| 'freshMixGrabWater'
+	| 'firstBottle'
+	| 'nextBottle'
+	| 'caffeineMg'
+	| 'chewWell'
+	| 'onDescent'
+	| 'onFlat'
+	| 'stayAero'
+	| 'onlyIfBottleLow'
+	| 'fewSips'
+	| 'withWaterNextAid'
+	| 'sipsPerAid';
+
+export type CheerLabelKey =
+	| 'swimExit'
+	| 'bikeLoopEnd'
+	| 'backInTransition'
+	| 'runLapEnd'
+	| 'runLap'
+	| 'runHalfway'
+	| 'finishLine';
+
+export type CheerNoteKey =
+	'swimExit' | 'waveNextLoop' | 'offBikeOntoRun' | 'aboutKmIn' | 'hardPart' | 'beThereBy';
+
+export type CourseWarningKey = 'noElevation' | 'elevationGaps' | 'waypointIgnored';
+
 // ---------- GPX ----------
 
 export interface TrackPoint {
@@ -54,8 +137,12 @@ export interface Section {
 	lossM: number;
 	avgGrade: number;
 	maxGrade: number;
-	/** Human label, e.g. "Climb 1", "Descent", "Run-in to town". */
+	/** Human label, e.g. "Climb 1", "Descent", "Run-in". */
 	label: string;
+	/** Translatable form of `label` (absent in courses analysed before engine 1.3.1). */
+	labelKey?: SectionLabelKey;
+	/** Number in the label ("Climb 2" → 2); absent when the label has none. */
+	labelN?: number;
 }
 
 export interface AidStation {
@@ -78,6 +165,8 @@ export interface Course {
 	bbox: [number, number, number, number];
 	/** Problems the user should see, e.g. "No elevation data in this file". */
 	warnings: string[];
+	/** Same as `warnings`, as keys (engine 1.3.1+). */
+	warningKeys?: EngineText<CourseWarningKey>[];
 }
 
 // ---------- Inputs ----------
@@ -158,6 +247,8 @@ export interface BikeSectionPlan {
 	loop: number;
 	kind: SectionKind;
 	label: string;
+	labelKey?: SectionLabelKey;
+	labelN?: number;
 	startM: number;
 	endM: number;
 	/** Average grade of the section as a fraction (0.06 = 6 %); negative on descents. */
@@ -171,6 +262,8 @@ export interface BikeSectionPlan {
 	durationS: number;
 	/** Short coaching cue, e.g. "Seated, don't chase riders". */
 	cue: string;
+	/** `cue` as parts (engine 1.3.1+), see `BikeCueKey`. */
+	cueParts?: EngineText<BikeCueKey>[];
 }
 
 export interface RunBlock {
@@ -188,6 +281,9 @@ export interface FuelItem {
 	atM: number | null;
 	what: string;
 	note: string;
+	/** `what` / `note` as keys (engine 1.3.1+). */
+	whatKey?: EngineText<FuelWhatKey>;
+	noteKey?: EngineText<FuelNoteKey>;
 	carbsG: number;
 	caffeineMg: number;
 	fluidMl: number;
@@ -197,6 +293,9 @@ export interface FuelItem {
 export interface CheerSpot {
 	label: string;
 	note: string;
+	/** `label` / `note` as keys (engine 1.3.1+). */
+	labelKey?: EngineText<CheerLabelKey>;
+	noteKey?: EngineText<CheerNoteKey>;
 	/** Local clock time "HH:MM". */
 	clockTime: string;
 	raceS: number;
@@ -282,6 +381,8 @@ export interface LegCompare {
 export interface BikeSectionCompare {
 	sectionIndex: number;
 	label: string;
+	labelKey?: SectionLabelKey;
+	labelN?: number;
 	loop: number;
 	kind: SectionKind;
 	/** Planned steady target or climb cap (null without power). */
@@ -322,7 +423,64 @@ export interface RaceReview {
 	headline: string;
 	/** Further short lines (swim, transitions, fade, fuel). */
 	details: string[];
+	/** `headline` as parts (English joins them with ", ") and `details` as keys (engine 1.3.1+). */
+	headlineKeys?: EngineText<ReviewHeadlineKey>[];
+	detailKeys?: EngineText<ReviewDetailKey>[];
 }
+
+export type ReviewHeadlineKey =
+	| 'bikeClimbsOverCap'
+	| 'bikeAbovePower'
+	| 'bikePaced'
+	| 'bikeOnPlan'
+	| 'bikeSlower'
+	| 'bikeFaster'
+	| 'runLost'
+	| 'runGained'
+	| 'runOnPlan'
+	| 'runOnlyLost'
+	| 'runOnlyGained'
+	| 'runOnlyOnPlan'
+	| 'noVerdict';
+
+export type ReviewDetailKey =
+	| 'swimSlower'
+	| 'swimFaster'
+	| 'transitionsLonger'
+	| 'bikeSplitSlower'
+	| 'bikeSplitFaster'
+	| 'runFaded'
+	| 'fuelTookLess'
+	| 'stomachBad'
+	| 'stomachMild'
+	| 'drankLess';
+
+export type CalibrationReasonKey =
+	| 'swimSlower'
+	| 'swimFaster'
+	| 'bikeMoreAero'
+	| 'bikeMoreDrag'
+	| 'runSlower'
+	| 'runFaster'
+	| 'carbsDown'
+	| 'carbsUp'
+	| 'fluidUp'
+	| 'fluidDown'
+	| 'runFaded'
+	| 'holdBackLess'
+	| 'ftpEstimate';
+
+export type CalibrationNoteKey =
+	| 'swimMismatch'
+	| 'bikeNoSections'
+	| 'bikeNoPower'
+	| 'runOverpaced'
+	| 'carbsAtLowest'
+	| 'stomachLittleTaken'
+	| 'fluidAtMax'
+	| 'fluidMild'
+	| 'holdBackAtMax'
+	| 'ftpNeedsPower';
 
 export type CalibrationKey = 'swim' | 'bike' | 'run' | 'carbs' | 'fluid' | 'runSplit' | 'ftp';
 
@@ -343,10 +501,14 @@ export interface CalibrationSuggestion {
 	/** Value that would have reproduced this race exactly. */
 	implied: number;
 	reason: string;
+	/** `reason` as a key (engine 1.3.1+). */
+	reasonKey?: EngineText<CalibrationReasonKey>;
 }
 
 export interface Calibration {
 	suggestions: CalibrationSuggestion[];
 	/** Why a leg was not calibrated (missing data, pacing problem, ...). */
 	notes: string[];
+	/** Same as `notes`, as keys (engine 1.3.1+). */
+	noteKeys?: EngineText<CalibrationNoteKey>[];
 }

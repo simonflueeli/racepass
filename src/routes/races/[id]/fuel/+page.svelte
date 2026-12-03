@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { m } from '#lib/i18n/index.ts';
 	import { resolve } from '$app/paths';
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
 	import AppShell from '#lib/components/app/AppShell.svelte';
@@ -8,14 +9,15 @@
 	import LockedPlan from '#lib/components/plan/LockedPlan.svelte';
 	import PlanTabs from '#lib/components/plan/PlanTabs.svelte';
 	import { bikeStartS } from '#lib/plan-format.ts';
+	import { formatDecimal } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const sweat = $derived(!data.locked ? data.athlete.sweatLPerH.toFixed(1) : '');
+	const sweat = $derived(!data.locked ? formatDecimal(data.athlete.sweatLPerH, 1) : '');
 </script>
 
-<svelte:head><title>Fuel plan · {data.race.name} · Pacecard</title></svelte:head>
+<svelte:head><title>{m.race_fuel_plan()} · {data.race.name} · Pacecard</title></svelte:head>
 
 {#if data.locked}
 	<LockedPlan {data} what="fuel plan" />
@@ -26,13 +28,15 @@
 			<div class="lg:hidden">
 				<AppHeader
 					backHref={resolve('/races/[id]/plan', { id: data.race.id })}
-					backLabel="Back to race plan"
+					backLabel={m.back_to_race_plan()}
 				/>
 			</div>
 
 			<div class="px-6 pt-3 lg:px-8 lg:pt-8">
-				<h1 class="num text-[44px] leading-[0.95] font-extrabold uppercase">Fuel plan</h1>
-				<p class="mt-2 text-sm text-muted">Timed to your splits and the aid stations on course.</p>
+				<h1 class="num text-[44px] leading-[0.95] font-extrabold uppercase">
+					{m.race_fuel_plan()}
+				</h1>
+				<p class="mt-2 text-sm text-muted">{m.fuel_intro()}</p>
 			</div>
 
 			<!-- Phone: one column (tiles, timeline, note, button). Desktop: timeline left, summary right. -->
@@ -56,8 +60,7 @@
 					class="mx-6 mt-3 text-xs leading-[1.45] text-muted lg:order-4 lg:col-start-2 lg:row-start-3 lg:m-0"
 					data-testid="fuel-safety"
 				>
-					Test this in a long brick session first. Don't drink more than you sweat: your sweat rate
-					is about {sweat} L per hour, and this plan stays at or below it.
+					{m.fuel_safety({ sweat })}
 				</p>
 
 				<div class="mt-auto px-4 pt-3 pb-7 lg:order-5 lg:col-start-2 lg:row-start-4 lg:m-0 lg:p-0">
@@ -65,7 +68,7 @@
 						href={resolve('/races/[id]/export', { id: data.race.id })}
 						class="flex h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-accent text-[15px] font-bold text-ink no-underline"
 					>
-						Print top-tube sticker
+						{m.fuel_print_sticker()}
 					</a>
 				</div>
 			</div>

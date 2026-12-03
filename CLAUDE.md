@@ -34,7 +34,7 @@ change it only on purpose, since UI and server code depend on it.
 - Better Auth (magic link + Google), Resend for email
 - Stripe Checkout + Stripe Tax for Race Pass €19 / Season Pass €49 (we handle VAT filing ourselves)
 - Tailwind CSS v4; MapLibre + OpenFreeMap; @garmin/fitsdk; pdf-lib + @pdf-lib/fontkit (client-side exports)
-- Vitest + Playwright; GitHub Actions → Wrangler
+- Vitest + Playwright (e2e port 4173, override with `PW_PORT` for parallel worktrees); GitHub Actions → Wrangler
 
 ## Conventions
 

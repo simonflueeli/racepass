@@ -4,7 +4,8 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
 
 ## Before launch (must)
 
-- Weather (M6): apply migration `0001_m6_weather.sql` to production D1; set `BETTER_AUTH_URL`
+- D1 migrations (0000–0003) are applied by the CI deploy job (`wrangler d1 migrations apply --remote`); for a manual first deploy run it once by hand.
+- Weather (M6): set `BETTER_AUTH_URL`
   (MET User-Agent host and email links) or `WEATHER_USER_AGENT`; check Workers Logs for
   `weather_cron` after the first 6-hourly run. Mention MET Norway (CC BY 4.0) and weather emails
   in the privacy policy. Review the heat model (engine 1.1.0: +3% sweat/°C above 20 °C, run
@@ -23,10 +24,13 @@ Known follow-ups not yet scheduled into a milestone. Newest first within each gr
   policy) and remove the "Draft" note (`src/lib/components/LegalPage.svelte`). Confirm D1/R2 EU
   jurisdiction.
 
-- Review (M7): apply migration `0002_m7_review.sql` to production D1. Mention the review in the
+- Review (M7): mention the review in the
   privacy policy (derived summary stored; original .FIT only on opt-in, in the export, deleted with
   the account). Validate `fit-summary.ts` and the calibration steps (`config.calibration`) on real
   Garmin / Wahoo / Coros multisport files; only synthetic fixtures are tested so far.
+
+- Workers Paid plan: the weather job's subrequest budget (900) assumes it; on the free plan lower `DEFAULT_SUBREQUEST_BUDGET` in `src/lib/server/weather/job.ts`.
+- Set `RESEND_API_KEY`, `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` before launch: sign-in now fails closed without them (`config_missing` in Workers Logs).
 
 ## Later (post-MVP, from the architecture doc)
 

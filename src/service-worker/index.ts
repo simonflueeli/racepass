@@ -3,7 +3,7 @@
  *
  * - Precaches this version's build (all of `_app/immutable`, including the lazily loaded export
  *   chunks: pdf-lib, fontkit, layouts) and the static files that matter offline (export fonts,
- *   icons, manifest). Exports therefore work offline even if the user never tapped a download
+ *   icons, manifest). The self-hosted UI fonts are hashed build files, so they come with the build. Exports therefore work offline even if the user never tapped a download
  *   while online. Prerendered public pages (/, /privacy, /terms) are not cached.
  * - Race pages (/races, /races/[id], …/plan, …/fuel, …/export and their `__data.json`) are network
  *   first; a copy is kept per URL and served only when the network fails.
@@ -21,7 +21,7 @@ import { assets, immutable } from '$app/manifest';
 import { dev, version } from '$app/env';
 import {
 	CACHE_PREFIX,
-	FONTS_CACHE,
+	LEGACY_FONTS_CACHE,
 	PAGES_CACHE,
 	buildCacheName,
 	clearsUserCache,
@@ -101,6 +101,7 @@ let cleaning: Promise<void> | null = null;
 /** Deletes old build caches once no cached page needs them anymore. */
 function cleanUpOldBuilds(): Promise<void> {
 	cleaning ??= (async () => {
+		await caches.delete(LEGACY_FONTS_CACHE);
 		const old = await oldBuildCaches();
 		if (old.length && (await refreshPages())) await Promise.all(old.map((k) => caches.delete(k)));
 	})().finally(() => (cleaning = null));
@@ -172,22 +173,6 @@ async function immutableResponse(request: Request): Promise<Response> {
 	return (await caches.match(new URL(request.url).pathname)) ?? fetch(request);
 }
 
-async function fontResponse(event: FetchEvent): Promise<Response> {
-	const cache = await caches.open(FONTS_CACHE);
-	const cached = await cache.match(event.request);
-	const network = fetch(event.request).then(async (res) => {
-		if (res.ok && (res.type === 'cors' || res.type === 'basic')) {
-			await cache.put(event.request, res.clone());
-		}
-		return res;
-	});
-	if (cached) {
-		event.waitUntil(network.catch(() => undefined));
-		return cached;
-	}
-	return network;
-}
-
 if (dev) {
 	// `vite dev` has no build manifest and changes modules all the time: stay out of the way.
 	self.addEventListener('install', () => void self.skipWaiting());
@@ -252,8 +237,6 @@ if (dev) {
 				return event.respondWith(immutableResponse(request));
 			case 'page':
 				return event.respondWith(pageResponse(event));
-			case 'font-cdn':
-				return event.respondWith(fontResponse(event));
 			default:
 				return;
 		}

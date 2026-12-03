@@ -101,8 +101,7 @@
 		</li>
 		<li><b>Resend</b> sends the sign-in emails (your email address and the link).</li>
 		<li>
-			<b>Google</b>, only if you choose "Continue with Google". Our pages load the Inter and Archivo
-			fonts from Google Fonts, which means your IP address is sent to Google when a page loads.
+			<b>Google</b>, only if you choose "Continue with Google".
 		</li>
 	</ul>
 	<p>

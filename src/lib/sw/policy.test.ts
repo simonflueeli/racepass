@@ -86,10 +86,10 @@ describe('strategyFor', () => {
 		}
 	});
 
-	it('caches the Google Fonts UI fonts but no other third party', () => {
+	it('leaves every third party to the network', () => {
 		const at = (u: string) => strategyFor({ method: 'GET', url: new URL(u) }, ORIGIN, PRECACHED);
-		expect(at('https://fonts.googleapis.com/css2?family=Inter')).toBe('font-cdn');
-		expect(at('https://fonts.gstatic.com/s/inter/v1/a.woff2')).toBe('font-cdn');
+		expect(at('https://fonts.googleapis.com/css2?family=Inter')).toBe('network');
+		expect(at('https://fonts.gstatic.com/s/inter/v1/a.woff2')).toBe('network');
 		expect(at('https://js.stripe.com/v3')).toBe('network');
 		expect(at(`https://evil.example/races/${ID}/plan`)).toBe('network');
 	});

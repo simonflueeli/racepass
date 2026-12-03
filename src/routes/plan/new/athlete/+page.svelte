@@ -133,7 +133,7 @@
 <AppShell>
 	<AppHeader backHref={resolve('/plan/new')} backLabel="Back to course" label="Step 2 of 2" />
 
-	<div class="px-6 pt-1">
+	<div class="px-6 pt-1" data-ready={ready}>
 		<h1 class="m-0 num text-[44px] leading-[0.95] font-extrabold uppercase">Your engine</h1>
 		<p class="mt-2 text-sm leading-[1.45] text-muted">
 			Numbers from recent training, not your best day.

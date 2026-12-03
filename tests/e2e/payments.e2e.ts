@@ -1,14 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
+import { gotoApp, hydrated, signIn, uniqueEmail } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
 async function buildDraft(page: Page, name: string) {
-	await page.goto('/plan/new');
+	await gotoApp(page, '/plan/new', { ready: true });
 	await page.getByLabel('Race', { exact: true }).fill(name);
 	await page.getByLabel('Date').fill('2099-06-14');
 	await page.getByLabel('Bike course GPX file').setInputFiles('tests/fixtures/small-loop.gpx');
 	await expect(page.getByText('BIKE · 2 LOOPS')).toBeVisible();
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page).toHaveURL(/\/plan\/new\/athlete$/);
+	await hydrated(page, { ready: true });
 	await page.getByLabel('Swim pace').fill('1:50');
 	await page.getByLabel('Bike FTP').fill('280');
 	await page.getByLabel('Run threshold').fill('4:25');
@@ -17,16 +20,6 @@ async function buildDraft(page: Page, name: string) {
 	await page.getByRole('button', { name: 'Build my race plan' }).click();
 	await expect(page).toHaveURL(/\/plan\/new\/prediction$/);
 	await expect(page.getByTestId('finish-time')).toHaveText(/^\d:\d\d:\d\d$/);
-}
-
-async function signInWithLink(page: Page, email: string) {
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
-	await expect(page).toHaveURL(/\/login\/check-email/);
-	const res = await page.request.get(`/api/dev/outbox?to=${encodeURIComponent(email)}`);
-	const { items } = (await res.json()) as { items: { url: string }[] };
-	expect(items.length).toBeGreaterThan(0);
-	await page.goto(items[items.length - 1].url);
 }
 
 async function payOnDevCheckout(page: Page) {
@@ -40,10 +33,11 @@ async function payOnDevCheckout(page: Page) {
 test('saved race → /pass?race → dev checkout → unlocked; second purchase is refused', async ({
 	page
 }) => {
-	const email = `buyer-${Date.now()}@example.com`;
+	const email = uniqueEmail('buyer');
 	await buildDraft(page, 'Pay Test 70.3');
 	await page.getByRole('button', { name: 'Save race' }).click();
-	await signInWithLink(page, email);
+	await expect(page).toHaveURL(/\/login\?next=/);
+	await signIn(page, email);
 	await expect(page).toHaveURL(/\/races\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 	const raceId = new URL(page.url()).pathname.split('/').pop()!;
 	const finish = await page.getByTestId('finish-time').textContent();
@@ -51,7 +45,7 @@ test('saved race → /pass?race → dev checkout → unlocked; second purchase i
 	let status = await page.request.get(`/api/pass/status?race=${raceId}`);
 	expect(await status.json()).toEqual({ raceId, hasAccess: false });
 
-	await page.goto(`/pass?race=${raceId}`);
+	await gotoApp(page, `/pass?race=${raceId}`);
 	await expect(page.getByTestId('pass-race')).toHaveText('Pay Test 70.3');
 	await expect(page.getByTestId('pass-prediction')).toHaveText(`Your free prediction: ${finish}`);
 	await page.getByRole('button', { name: 'Get Race Pass · €19' }).click();
@@ -64,7 +58,7 @@ test('saved race → /pass?race → dev checkout → unlocked; second purchase i
 	expect(await status.json()).toEqual({ raceId, hasAccess: true });
 
 	// Second purchase attempt.
-	await page.goto(`/pass?race=${raceId}`);
+	await gotoApp(page, `/pass?race=${raceId}`);
 	await expect(page.getByTestId('already-have-access')).toHaveText('You already have access');
 	await expect(page.getByRole('link', { name: 'Open my race plan' })).toHaveAttribute(
 		'href',
@@ -77,7 +71,7 @@ test('saved race → /pass?race → dev checkout → unlocked; second purchase i
 });
 
 test('signed-out draft: /pass signs in, saves the race, then checks out', async ({ page }) => {
-	const email = `draft-buyer-${Date.now()}@example.com`;
+	const email = uniqueEmail('draft-buyer');
 	await buildDraft(page, 'Draft Pay 70.3');
 	await page.getByRole('link', { name: 'Get Race Pass · €19' }).click();
 	await expect(page).toHaveURL(/\/pass$/);
@@ -86,7 +80,7 @@ test('signed-out draft: /pass signs in, saves the race, then checks out', async 
 	);
 	await page.getByRole('button', { name: 'Get Race Pass · €19' }).click();
 	await expect(page).toHaveURL(/\/login\?next=/);
-	await signInWithLink(page, email);
+	await signIn(page, email);
 
 	await payOnDevCheckout(page);
 	await expect(page).toHaveURL(/\/races\/[0-9a-f-]{36}$/, { timeout: 20_000 });

@@ -1,28 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
+import { gotoApp, hydrated, signIn, uniqueEmail } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
-async function signIn(page: Page, email: string) {
-	await page.goto('/login');
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
-	await expect(page).toHaveURL(/\/login\/check-email/);
-	let link = '';
-	await expect
-		.poll(async () => {
-			const res = await page.request.get(`/api/dev/outbox?to=${encodeURIComponent(email)}`);
-			const { items } = (await res.json()) as { items: { url: string }[] };
-			link = items[items.length - 1]?.url ?? '';
-			return link;
-		})
-		.not.toBe('');
-	await page.goto(link);
-	await page.waitForURL(/\/races$/);
-}
-
 /** The mockup athlete with the 90 km two-loop fixture; ends on the saved race page. */
 async function saveFixtureRace(page: Page) {
-	await page.goto('/plan/new');
+	await gotoApp(page, '/plan/new', { ready: true });
 	await page.getByLabel('Race', { exact: true }).fill('Plan Test 70.3');
 	await page.getByLabel('Date').fill('2099-06-14');
 	await page
@@ -30,6 +13,8 @@ async function saveFixtureRace(page: Page) {
 		.setInputFiles('tests/fixtures/bike-70.3-2loops.gpx');
 	await expect(page.getByText('BIKE · 2 LOOPS')).toBeVisible();
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page).toHaveURL(/\/plan\/new\/athlete$/);
+	await hydrated(page, { ready: true });
 	await page.getByLabel('Swim pace').fill('1:50');
 	await page.getByLabel('Bike FTP').fill('280');
 	await page.getByLabel('Run threshold').fill('4:25');
@@ -39,22 +24,8 @@ async function saveFixtureRace(page: Page) {
 	await expect(page.getByTestId('finish-time')).toHaveText(/^\d:\d\d:\d\d$/);
 	await page.getByRole('button', { name: 'Save race' }).click();
 	await expect(page).toHaveURL(/\/login\?next=/);
-	// Let the login page hydrate first, or the typed email can be reset before the submit.
-	await page.waitForLoadState('networkidle');
-	const email = `plan-${Date.now()}@example.com`;
-	await page.getByLabel('Email').fill(email);
-	await page.getByRole('button', { name: 'Email me a sign-in link' }).click();
-	await expect(page).toHaveURL(/\/login\/check-email/);
-	let link = '';
-	await expect
-		.poll(async () => {
-			const res = await page.request.get(`/api/dev/outbox?to=${encodeURIComponent(email)}`);
-			const { items } = (await res.json()) as { items: { url: string }[] };
-			link = items[items.length - 1]?.url ?? '';
-			return link;
-		})
-		.not.toBe('');
-	await page.goto(link);
+	const email = uniqueEmail('plan');
+	await signIn(page, email);
 	await expect(page).toHaveURL(/\/races\/[0-9a-f-]{36}$/, { timeout: 20_000 });
 	return page.url().split('/').pop()!;
 }
@@ -72,19 +43,19 @@ test('locked, then full plan, fuel plan and desktop layout after a (dev) grant',
 	);
 	await expect(page.getByRole('link', { name: 'Race plan' })).toHaveCount(0);
 	expect((await page.request.get(`/api/races/${raceId}/plan`)).status()).toBe(402);
-	await page.goto(`/races/${raceId}/plan`);
+	await gotoApp(page, `/races/${raceId}/plan`);
 	await expect(page.getByTestId('plan-locked')).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Get Race Pass · €19' })).toBeVisible();
 	await expect(page.getByTestId('bike-card')).toHaveCount(0);
-	await page.goto(`/races/${raceId}/fuel`);
+	await gotoApp(page, `/races/${raceId}/fuel`);
 	await expect(page.getByTestId('plan-locked')).toBeVisible();
 	await page.screenshot({ path: 'test-results/plan-locked-390.png', fullPage: true });
 
 	// Another user gets 404 for plan pages and API.
 	const ctx = await browser.newContext();
 	const other = await ctx.newPage();
-	await signIn(other, `plan-other-${Date.now()}@example.com`);
-	expect((await other.goto(`/races/${raceId}/plan`))?.status()).toBe(404);
+	await signIn(other, uniqueEmail('plan-other'));
+	expect((await gotoApp(other, `/races/${raceId}/plan`))?.status()).toBe(404);
 	expect((await other.request.get(`/api/races/${raceId}/plan`)).status()).toBe(404);
 	expect((await other.request.post('/api/dev/grant', { data: { raceId } })).status()).toBe(404);
 	await ctx.close();
@@ -94,7 +65,7 @@ test('locked, then full plan, fuel plan and desktop layout after a (dev) grant',
 	expect(grant.status()).toBe(200);
 
 	// Race page now links to the paid screens.
-	await page.goto(`/races/${raceId}`);
+	await gotoApp(page, `/races/${raceId}`);
 	await expect(page.getByRole('link', { name: 'Race plan' })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Fuel plan' })).toBeVisible();
 	await expect(page.getByRole('button', { name: /Cheer link/ })).toBeEnabled();
@@ -153,7 +124,7 @@ test('locked, then full plan, fuel plan and desktop layout after a (dev) grant',
 
 	// Desktop layout.
 	await page.setViewportSize({ width: 1440, height: 1000 });
-	await page.goto(`/races/${raceId}/plan`);
+	await gotoApp(page, `/races/${raceId}/plan`);
 	const desktop = page.getByTestId('plan-desktop');
 	await expect(desktop).toBeVisible();
 	await expect(page.getByTestId('plan-mobile')).toBeHidden();
@@ -164,6 +135,6 @@ test('locked, then full plan, fuel plan and desktop layout after a (dev) grant',
 	await page.getByRole('button', { name: 'Loop 2' }).click();
 	await expect(page.getByTestId('section-table')).toContainText('km 45–62');
 	await page.screenshot({ path: 'test-results/plan-1440.png', fullPage: true });
-	await page.goto(`/races/${raceId}/fuel`);
+	await gotoApp(page, `/races/${raceId}/fuel`);
 	await page.screenshot({ path: 'test-results/fuel-1440.png', fullPage: true });
 });

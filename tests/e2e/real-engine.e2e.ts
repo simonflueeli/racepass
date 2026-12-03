@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { gotoApp, hydrated } from './helpers';
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -8,7 +9,7 @@ async function step1(
 	page: Page,
 	file: string | { name: string; mimeType: string; buffer: Buffer }
 ) {
-	await page.goto('/plan/new');
+	await gotoApp(page, '/plan/new', { ready: true });
 	await page.getByLabel('Race', { exact: true }).fill('Fixture Triathlon');
 	await page.getByLabel('Date').fill('2027-06-14');
 	await page.getByLabel('Bike course GPX file').setInputFiles(file);
@@ -16,6 +17,8 @@ async function step1(
 
 async function athleteAndPredict(page: Page) {
 	await page.getByRole('button', { name: 'Continue' }).click();
+	await expect(page).toHaveURL(/\/plan\/new\/athlete$/);
+	await hydrated(page, { ready: true });
 	await expect(page).toHaveURL(/\/plan\/new\/athlete$/);
 	await page.getByRole('button', { name: 'Target time' }).click();
 	await page.getByLabel('Target finish').fill('5:00');
@@ -141,7 +144,7 @@ test('a large GPX (180 km, 20k points) does not block the UI', async ({ page }) 
 				(window as unknown as { __long: number[] }).__long.push(e.duration);
 		}).observe({ entryTypes: ['longtask'] });
 	});
-	await page.goto('/plan/new');
+	await gotoApp(page, '/plan/new', { ready: true });
 	const t0 = Date.now();
 	await page.getByLabel('Bike course GPX file').setInputFiles({
 		name: 'big.gpx',

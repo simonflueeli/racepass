@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { isAPIError } from 'better-auth/api';
 import { z } from 'zod';
 import type { Actions, PageServerLoad } from './$types';
 import { getAuth, isGoogleEnabled } from '#lib/server/auth.ts';
@@ -37,6 +38,13 @@ export const actions: Actions = {
 				headers: event.request.headers
 			});
 		} catch (e) {
+			if (isAPIError(e) && e.statusCode === 429) {
+				return fail(429, {
+					error: 'Too many attempts, try again in a minute.',
+					email: email.data,
+					next
+				});
+			}
 			console.error('magic link failed', e);
 			return fail(500, {
 				error: 'We could not send the email. Please try again in a minute.',

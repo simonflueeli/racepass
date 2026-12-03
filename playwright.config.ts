@@ -31,7 +31,9 @@ export default defineConfig({
 		port: PORT,
 		timeout: 180_000
 	},
-	use: { baseURL: `http://localhost:${PORT}` },
+	// `wrangler dev` fills request.cf.country from the developer's real location (a Swiss machine
+	// would get CHF prices), so every test pretends to be in Germany unless it says otherwise.
+	use: { baseURL: `http://localhost:${PORT}`, extraHTTPHeaders: { 'x-dev-country': 'DE' } },
 	testDir: 'tests/e2e',
 	testMatch: '**/*.e2e.{ts,js}'
 });

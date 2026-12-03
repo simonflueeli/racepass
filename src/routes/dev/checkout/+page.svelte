@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { formatPrice } from '#lib/currency.ts';
 	import AppShell from '#lib/components/app/AppShell.svelte';
 	import type { PageProps } from './$types';
 
@@ -7,10 +8,14 @@
 	let busy = $state(false);
 
 	const label = $derived(data.kind === 'race_pass' ? 'Race Pass' : 'Season Pass');
-	const price = $derived(data.kind === 'race_pass' ? '€19' : '€49');
+	const price = $derived(formatPrice(data.currency, data.kind));
 	// Keep kind/race in the query: the action re-validates them server-side.
 	const payAction = $derived(
-		`?${new URLSearchParams(data.race ? { kind: data.kind, race: data.race.id } : { kind: data.kind }).toString()}&/pay`
+		`?${new URLSearchParams(
+			data.race
+				? { kind: data.kind, currency: data.currency, race: data.race.id }
+				: { kind: data.kind, currency: data.currency }
+		).toString()}&/pay`
 	);
 	const cancelHref = $derived(
 		data.race ? `${resolve('/pass')}?race=${encodeURIComponent(data.race.id)}` : resolve('/pass')

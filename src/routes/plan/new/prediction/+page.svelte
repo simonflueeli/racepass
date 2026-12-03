@@ -6,6 +6,7 @@
 	import AppHeader from '#lib/components/app/AppHeader.svelte';
 	import Cta from '#lib/components/app/Cta.svelte';
 	import PredictionSummary from '#lib/components/app/PredictionSummary.svelte';
+	import RacePassPrice from '#lib/components/app/RacePassPrice.svelte';
 	import LockedTeaser from '#lib/components/app/LockedTeaser.svelte';
 	import { clearDraft, loadDraft } from '#lib/draft/store.ts';
 	import { SAVE_NEXT, saveDraft } from '#lib/save-race.ts';
@@ -96,7 +97,7 @@
 		<LockedTeaser />
 
 		<div class="mt-auto px-4 pt-5 pb-7">
-			<Cta href={resolve('/pass')}>Get Race Pass · €19</Cta>
+			<Cta href={resolve('/pass')}>Get Race Pass · <RacePassPrice /></Cta>
 			<button
 				type="button"
 				onclick={() => save()}

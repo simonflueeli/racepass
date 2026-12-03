@@ -11,6 +11,8 @@ import { createStripe } from '#lib/server/stripe.ts';
 const bodySchema = z.object({
 	kind: z.enum(['race_pass', 'season_pass']),
 	raceId: z.string().min(1).max(64).optional(),
+	/** Only chooses which Stripe Price the server uses; never an amount. Default EUR. */
+	currency: z.enum(['eur', 'chf']).default('eur'),
 	/** Immediate delivery + loss of the 14-day withdrawal right, ticked on /pass. */
 	withdrawalWaiver: z.literal(true)
 });
@@ -38,6 +40,7 @@ export const POST: RequestHandler = async (event) => {
 		user,
 		kind: parsed.data.kind,
 		raceId: parsed.data.raceId,
+		currency: parsed.data.currency,
 		env,
 		origin: event.url.origin,
 		isDev: dev,

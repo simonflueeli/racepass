@@ -49,11 +49,13 @@ Other scripts: `npm run format`, `npm run db:generate` (Drizzle migrations),
 
 ## Payments (M4a)
 
-Race Pass (EUR 19) and Season Pass (EUR 49, 12 months) are one-time Stripe Checkout payments with
+Race Pass (EUR 19 / CHF 19) and Season Pass (EUR 49 / CHF 49, 12 months) are one-time Stripe Checkout payments with
 Stripe Tax. Code: `src/lib/server/stripe.ts` (Workers client: fetch HTTP client, Web Crypto webhook
 verification) and `src/lib/server/payments.ts` (checkout, fulfilment, refunds).
 
-- `POST /api/checkout` `{kind: 'race_pass' | 'season_pass', raceId?}` → `{url}`. 401 signed out,
+- `POST /api/checkout` `{kind: 'race_pass' | 'season_pass', raceId?, currency?: 'eur' | 'chf'}` →
+  `{url, currency, fellBack}` (`fellBack`: CHF was asked for but no CHF price is configured, so the EUR
+  price is used and /pass says so; the client sends only the currency, the server picks the Price id). 401 signed out,
   404 race not owned, 409 already has access, 503 when payments are not configured.
 - `POST /api/webhooks/stripe`: signature-verified; `checkout.session.completed` and
   `checkout.session.async_payment_succeeded` fulfil, `checkout.session.async_payment_failed` is a
@@ -70,6 +72,11 @@ verification) and `src/lib/server/payments.ts` (checkout, fulfilment, refunds).
 - Fulfilment is idempotent (unique `stripe_checkout_session_id`), so webhook retries, the success
   page and duplicate deliveries never create a second entitlement.
 
+**Currency:** visitors in CH/LI default to CHF, everyone else EUR (`request.cf.country`, else the
+`cf-ipcountry` header; there is no `event.platform`). The choice is a `pc_currency` cookie set by the
+EUR/CHF switch on `/pass` and the landing pricing; `GET /api/currency` returns the default for the
+prerendered landing page. Locally (dev gate open) send `x-dev-country: CH` to fake the country.
+
 **Without Stripe (local dev, e2e):** when `STRIPE_SECRET_KEY` is unset and the dev gate is open
 (`vite dev` or `ENABLE_DEV_OUTBOX=1`), checkout sends you to `/dev/checkout`, a page labelled
 "Test checkout (no real payment)". "Simulate successful payment" runs the same fulfilment with a
@@ -81,6 +88,9 @@ is always 404.
 
 1. **Products and prices** (Dashboard → Product catalog), currency EUR, one-time, tax behaviour
    **inclusive**: "Race Pass" EUR 19.00 and "Season Pass" EUR 49.00. Copy the two `price_…` ids.
+   Add a second price in **CHF** (same products, one-time, inclusive; CHF 19.00 / 49.00 are placeholders,
+   change `PRICES.chf` in `src/lib/currency.ts` to match whatever you set) and copy those ids too.
+   Without the CHF ids CHF visitors are charged EUR.
 2. **Stripe Tax** (Dashboard → Tax): set the origin (head office) address, the default product tax
    code (e.g. "General – Electronically Supplied Services"), and add a registration for every
    jurisdiction where you are registered. Stripe only collects tax where a registration exists.
@@ -97,6 +107,8 @@ is always 404.
    npx wrangler secret put STRIPE_WEBHOOK_SECRET    # whsec_… from step 4
    npx wrangler secret put STRIPE_PRICE_RACE_PASS   # price_…
    npx wrangler secret put STRIPE_PRICE_SEASON_PASS # price_…
+   npx wrangler secret put STRIPE_PRICE_RACE_PASS_CHF   # price_… (CHF)
+   npx wrangler secret put STRIPE_PRICE_SEASON_PASS_CHF # price_… (CHF)
    ```
    `BETTER_AUTH_URL` must be the public origin: it builds the success and cancel URLs.
 6. **Test locally with real Stripe (test mode)**: put `sk_test_…` and test-mode price ids in

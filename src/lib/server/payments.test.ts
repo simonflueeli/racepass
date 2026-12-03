@@ -388,7 +388,11 @@ describe('createCheckout', () => {
 				BETTER_AUTH_URL: 'https://pacecard.app'
 			}
 		});
-		expect(await createCheckout(req)).toEqual({ url: 'https://checkout.stripe.com/c/pay/x' });
+		expect(await createCheckout(req)).toEqual({
+			url: 'https://checkout.stripe.com/c/pay/x',
+			currency: 'eur',
+			fellBack: false
+		});
 		const p = created[0];
 		expect(p).toMatchObject({
 			mode: 'payment',
@@ -431,9 +435,12 @@ describe('createCheckout', () => {
 
 	it('without a Stripe key: dev test checkout when the gate is open, else 503 and no entitlement', async () => {
 		const open = await base({ env: { ENABLE_DEV_OUTBOX: '1' } });
-		expect(await createCheckout(open)).toEqual({ url: '/dev/checkout?kind=race_pass&race=r1' });
-		expect(await createCheckout({ ...open, env: {}, isDev: true })).toEqual({
-			url: '/dev/checkout?kind=race_pass&race=r1'
+		expect(await createCheckout(open)).toMatchObject({
+			url: '/dev/checkout?kind=race_pass&currency=eur&race=r1'
+		});
+		expect(await createCheckout({ ...open, env: {}, isDev: true, currency: 'chf' })).toMatchObject({
+			url: '/dev/checkout?kind=race_pass&currency=chf&race=r1',
+			currency: 'chf'
 		});
 
 		const closed = await base({ env: { ENABLE_DEV_OUTBOX: '0' } });
@@ -441,6 +448,36 @@ describe('createCheckout', () => {
 		expect(e.status).toBe(503);
 		expect(e.body?.message).toBe('Payments are not configured');
 		expect(await rows(closed.db)).toHaveLength(0);
+	});
+
+	it('charges the CHF price when asked and configured; metadata records the currency', async () => {
+		const { api, created } = fakeStripe();
+		const env = {
+			STRIPE_PRICE_RACE_PASS: 'price_race',
+			STRIPE_PRICE_RACE_PASS_CHF: 'price_race_chf'
+		};
+		const r = await createCheckout(await base({ stripe: api, env, currency: 'chf' }));
+		expect(r).toMatchObject({ currency: 'chf', fellBack: false });
+		expect(created[0]).toMatchObject({
+			line_items: [{ price: 'price_race_chf', quantity: 1 }],
+			metadata: { currency: 'chf' }
+		});
+	});
+
+	it('falls back to the EUR price (and says so) when the CHF price is not configured', async () => {
+		const { api, created } = fakeStripe();
+		const env = { STRIPE_PRICE_RACE_PASS: 'price_race' };
+		const r = await createCheckout(await base({ stripe: api, env, currency: 'chf' }));
+		expect(r).toMatchObject({ currency: 'eur', fellBack: true });
+		expect(created[0]).toMatchObject({ line_items: [{ price: 'price_race', quantity: 1 }] });
+	});
+
+	it('dev checkout session carries currency and amount; fulfilment stores them', async () => {
+		const db = await setup();
+		const s = devCheckoutSession('u1', 'season_pass', null, 'chf');
+		expect(s).toMatchObject({ currency: 'chf', amount_total: 4900 });
+		await fulfillCheckoutSession(db, s, NOW);
+		expect(await rows(db)).toMatchObject([{ amountTotal: 4900, currency: 'chf' }]);
 	});
 
 	it('503 when the key is set but the price ids are missing', async () => {

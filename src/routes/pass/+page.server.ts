@@ -1,4 +1,8 @@
 import type { PageServerLoad } from './$types';
+import { dev } from '$app/env';
+import { getEnv } from '#lib/server/bindings.ts';
+import { resolveCurrency } from '#lib/server/currency.ts';
+import { isDevToolsEnabled } from '#lib/server/devtools.ts';
 import { getDb } from '#lib/server/db/index.ts';
 import { activeSeasonPassUntil, hasRaceAccess } from '#lib/server/entitlements.ts';
 import { getOwnedRace, requireUserOrLogin } from '#lib/server/guards.ts';
@@ -8,11 +12,12 @@ import { latestPlan } from '#lib/server/races.ts';
 export const load: PageServerLoad = async (event) => {
 	const raceParam = event.url.searchParams.get('race');
 	const user = raceParam ? requireUserOrLogin(event) : event.locals.user;
-	if (!user) return { signedIn: false, race: null, hasAccess: false, seasonUntil: null };
+	const currency = resolveCurrency(event.request, isDevToolsEnabled(dev, getEnv()));
+	if (!user) return { signedIn: false, race: null, hasAccess: false, seasonUntil: null, currency };
 
 	const db = getDb();
 	const seasonUntil = await activeSeasonPassUntil(db, user.id);
-	if (!raceParam) return { signedIn: true, race: null, hasAccess: false, seasonUntil };
+	if (!raceParam) return { signedIn: true, race: null, hasAccess: false, seasonUntil, currency };
 
 	const race = await getOwnedRace(db, user.id, raceParam);
 	const plan = await latestPlan(db, race.id);
@@ -26,6 +31,7 @@ export const load: PageServerLoad = async (event) => {
 		signedIn: true,
 		race: { id: race.id, name: race.name, totalS },
 		hasAccess: await hasRaceAccess(db, user.id, race.id),
-		seasonUntil
+		seasonUntil,
+		currency
 	};
 };

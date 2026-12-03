@@ -78,6 +78,9 @@ export interface PassSummary {
 	raceId: string | null;
 	validUntil: number | null;
 	createdAt: number;
+	/** Amount paid in the smallest unit and its currency; null for dev checkouts of old rows. */
+	amountTotal: number | null;
+	currency: string | null;
 }
 
 /** Every pass the user bought, newest first (for /account). */
@@ -89,7 +92,9 @@ export async function listPasses(db: Db, userId: string): Promise<PassSummary[]>
 			raceName: race.name,
 			raceId: entitlement.raceId,
 			validUntil: entitlement.validUntil,
-			createdAt: entitlement.createdAt
+			createdAt: entitlement.createdAt,
+			amountTotal: entitlement.amountTotal,
+			currency: entitlement.currency
 		})
 		.from(entitlement)
 		.leftJoin(race, eq(race.id, entitlement.raceId))

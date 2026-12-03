@@ -8,6 +8,8 @@
 	import { saveDraft } from '#lib/save-race.ts';
 	import { predictFromDraft } from '#lib/plan-flow.ts';
 	import { formatDate, formatDuration } from '#lib/format.ts';
+	import CurrencySwitch from '#lib/components/app/CurrencySwitch.svelte';
+	import { currencyCookie, formatPrice, type Currency } from '#lib/currency.ts';
 	import type { PageProps } from './$types';
 
 	type Kind = 'race_pass' | 'season_pass';
@@ -28,6 +30,13 @@
 	);
 	const hasAccess = $derived(data.hasAccess || alreadyHave);
 	const kind = $derived<Kind>(choice === 'race' ? 'race_pass' : 'season_pass');
+	// Server default (cookie, else country); the switch overrides it and remembers the choice.
+	let picked = $state<Currency | null>(null);
+	const currency = $derived<Currency>(picked ?? data.currency);
+	function pickCurrency(c: Currency) {
+		picked = c;
+		document.cookie = currencyCookie(c);
+	}
 
 	function toLogin(k: Kind) {
 		// Consent was ticked on this page before signing in; it travels with the return URL.
@@ -41,7 +50,7 @@
 		const res = await fetch('/api/checkout', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify({ kind: k, raceId, withdrawalWaiver: true })
+			body: JSON.stringify({ kind: k, raceId, currency, withdrawalWaiver: true })
 		}).catch(() => null);
 		if (!res) {
 			busy = false;
@@ -61,7 +70,12 @@
 			error = body.message || 'Could not start checkout. Try again.';
 			return;
 		}
-		const { url } = await res.json<{ url: string }>();
+		const { url, fellBack } = await res.json<{ url: string; fellBack?: boolean }>();
+		if (fellBack) {
+			// CHF was asked for but only the EUR price is configured: say so before leaving.
+			note = 'CHF pricing is not available yet. Your payment will be in EUR.';
+			await new Promise((r) => setTimeout(r, 2500));
+		}
 		location.href = url;
 	}
 
@@ -229,7 +243,10 @@
 		{/each}
 	</ul>
 
-	<div role="radiogroup" aria-label="Choose a pass" class="mx-4 mt-[22px] flex flex-col gap-2">
+	<div class="mx-4 mt-[22px] flex justify-end">
+		<CurrencySwitch value={currency} onchange={pickCurrency} />
+	</div>
+	<div role="radiogroup" aria-label="Choose a pass" class="mx-4 mt-2 flex flex-col gap-2">
 		<button
 			type="button"
 			role="radio"
@@ -250,7 +267,7 @@
 					This race only
 				</span>
 			</span>
-			<span class="num text-[30px] font-extrabold">€19</span>
+			<span class="num text-[30px] font-extrabold">{formatPrice(currency, 'race_pass')}</span>
 		</button>
 		<button
 			type="button"
@@ -276,7 +293,7 @@
 				</span>
 				<span class="block text-xs text-muted">Unlimited races for 12 months</span>
 			</span>
-			<span class="num text-[30px] font-extrabold">€49</span>
+			<span class="num text-[30px] font-extrabold">{formatPrice(currency, 'season_pass')}</span>
 		</button>
 	</div>
 
@@ -316,8 +333,8 @@
 				{busy
 					? 'Opening checkout…'
 					: choice === 'race'
-						? 'Get Race Pass · €19'
-						: 'Get Season Pass · €49'}
+						? `Get Race Pass · ${formatPrice(currency, 'race_pass')}`
+						: `Get Season Pass · ${formatPrice(currency, 'season_pass')}`}
 			</Cta>
 			<p role="status" class="mt-2 min-h-5 text-center text-[13px] font-semibold text-accent-dark">
 				{note}

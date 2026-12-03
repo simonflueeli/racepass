@@ -1,5 +1,11 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { resolve } from '$app/paths';
+	import CurrencySwitch from '#lib/components/app/CurrencySwitch.svelte';
+	import { formatPrice, type Currency } from '#lib/currency.ts';
+	import { currencyState } from '#lib/currency-state.svelte.ts';
+
+	onMount(() => void currencyState.init());
 </script>
 
 <section
@@ -8,7 +14,13 @@
 	aria-labelledby="pricing-h"
 >
 	<div class="mx-auto max-w-[1200px] px-5 md:px-8">
-		<h2 id="pricing-h" class="h2">Pay per race.<br />No subscription.</h2>
+		<div class="flex flex-wrap items-end justify-between gap-4">
+			<h2 id="pricing-h" class="h2">Pay per race.<br />No subscription.</h2>
+			<CurrencySwitch
+				value={currencyState.value}
+				onchange={(c: Currency) => currencyState.set(c)}
+			/>
+		</div>
 		<div class="mt-10 grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-4">
 			<div class="rounded-3xl bg-ground p-7">
 				<h3 class="text-[15px] font-bold">Prediction</h3>
@@ -32,7 +44,9 @@
 						MOST POPULAR
 					</span>
 				</div>
-				<div class="mt-2 num text-[64px] leading-tight font-black">€19</div>
+				<div class="mt-2 num text-[64px] leading-tight font-black" data-testid="price-race">
+					{formatPrice(currencyState.value, 'race_pass')}
+				</div>
 				<p class="mt-2 text-sm leading-normal text-[#C9CCD3]">
 					Full plan, fuel timeline, weather update, stickers, cheer link and review. One race.
 				</p>
@@ -45,7 +59,9 @@
 			</div>
 			<div class="rounded-3xl bg-ground p-7">
 				<h3 class="text-[15px] font-bold">Season Pass</h3>
-				<div class="mt-2 num text-[64px] leading-tight font-black">€49</div>
+				<div class="mt-2 num text-[64px] leading-tight font-black" data-testid="price-season">
+					{formatPrice(currencyState.value, 'season_pass')}
+				</div>
 				<p class="mt-2 text-sm leading-normal text-[#3F4450]">
 					Everything in Race Pass, unlimited races for 12 months.
 				</p>

@@ -23,7 +23,9 @@ async function buildDraft(page: Page, name: string) {
 }
 
 async function payOnDevCheckout(page: Page) {
-	await expect(page).toHaveURL(/\/dev\/checkout\?kind=race_pass&race=/, { timeout: 20_000 });
+	await expect(page).toHaveURL(/\/dev\/checkout\?kind=race_pass&currency=eur&race=/, {
+		timeout: 20_000
+	});
 	await expect(
 		page.getByRole('heading', { name: 'Test checkout (no real payment)' })
 	).toBeVisible();

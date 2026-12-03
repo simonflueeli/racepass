@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import BikeStrip from './BikeStrip.svelte';
 </script>
 
@@ -23,7 +24,7 @@
 		</p>
 		<div class="mt-8 flex flex-wrap gap-3">
 			<a
-				href="/plan/new"
+				href={resolve('/plan/new')}
 				class="inline-flex h-[58px] items-center gap-2.5 rounded-2xl bg-accent px-6 text-base font-bold text-ink hover:bg-accent-soft"
 			>
 				Upload a GPX, it's free

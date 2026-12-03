@@ -1,4 +1,5 @@
 /** Elevation sparkline helpers. */
+import { todayIn } from '#lib/zone-date.ts';
 
 /** Downsample a profile to at most `n` elevations (metres). */
 export function sampleElevation(profile: { ele: number }[], n = 80): number[] {
@@ -24,10 +25,18 @@ export function sparkPath(ele: number[], w: number, h: number, pad = 4): string 
 		.join(' ');
 }
 
-/** Whole days from today (UTC date) to an ISO date; null for missing/invalid dates. */
-export function daysUntil(iso: string | null, today: Date = new Date()): number | null {
+/**
+ * Whole days from today to an ISO date; null for missing/invalid dates. "Today" is the calendar
+ * date in the race's IANA zone when given, else the runtime's local date.
+ */
+export function daysUntil(
+	iso: string | null,
+	today: Date = new Date(),
+	timeZone?: string | null
+): number | null {
 	if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null;
-	const t0 = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate());
+	const [ty, tm, td] = todayIn(timeZone, today).split('-').map(Number);
+	const t0 = Date.UTC(ty, tm - 1, td);
 	const [y, m, d] = iso.split('-').map(Number);
 	return Math.round((Date.UTC(y, m - 1, d) - t0) / 86_400_000);
 }

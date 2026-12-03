@@ -17,6 +17,7 @@ export const load: PageServerLoad = async (event) => {
 			name: t.race.name,
 			distanceType: t.race.distanceType,
 			date: t.race.date,
+			timezone: t.race.timezone,
 			output: t.plan.outputJson,
 			bikeCourseId: t.race.bikeCourseId
 		})
@@ -36,7 +37,7 @@ export const load: PageServerLoad = async (event) => {
 		name: r.name,
 		distanceType: r.distanceType,
 		date: r.date,
-		days: daysUntil(r.date),
+		days: daysUntil(r.date, new Date(), r.timezone),
 		totalS: r.output ? (JSON.parse(r.output) as { totalS: number }).totalS : null,
 		bikeCourseId: r.bikeCourseId
 	}));

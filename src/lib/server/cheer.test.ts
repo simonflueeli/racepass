@@ -137,7 +137,7 @@ describe('loadPublicCheer', () => {
 		const { db, slug } = await publicWorld();
 		const c = await loadPublicCheer(db, noFiles, slug);
 		expect(Object.keys(c).sort()).toEqual(
-			['date', 'displayName', 'distances', 'raceName', 'spots', 'targetS'].sort()
+			['date', 'displayName', 'distances', 'raceName', 'spots', 'targetS', 'timezone'].sort()
 		);
 		expect(Object.keys(c.distances).sort()).toEqual(['bikeM', 'runM', 'swimM']);
 		for (const s of c.spots) expect(Object.keys(s).sort()).toEqual(['clockTime', 'label', 'note']);
@@ -163,6 +163,14 @@ describe('loadPublicCheer', () => {
 		]) {
 			expect(json).not.toContain(bad);
 		}
+	});
+	it('backfills and persists the timezone from the course start', async () => {
+		const { db, slug } = await publicWorld();
+		// Rapperswil-Jona start; the seed course sits at 0,0.
+		await db.update(t.course).set({ startLat: 47.2266, startLon: 8.8184 });
+		expect((await loadPublicCheer(db, noFiles, slug)).timezone).toBe('Europe/Zurich');
+		const row = await db.select().from(t.race).where(eq(t.race.id, 'r1')).get();
+		expect(row?.timezone).toBe('Europe/Zurich');
 	});
 	it('omits the target when the athlete set none', async () => {
 		const { db, slug } = await publicWorld();

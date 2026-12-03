@@ -1,3 +1,7 @@
+<script lang="ts">
+	import { resolve } from '$app/paths';
+</script>
+
 <section
 	id="pricing"
 	class="scroll-mt-4 border-y border-line bg-white py-14 md:py-[88px]"
@@ -13,7 +17,7 @@
 					Finish time and splits for any course.
 				</p>
 				<a
-					href="/plan/new"
+					href={resolve('/plan/new')}
 					class="mt-6 flex h-[52px] items-center justify-center rounded-[14px] border border-[#C9C9C1] font-bold hover:border-ink"
 				>
 					Start free
@@ -33,7 +37,7 @@
 					Full plan, fuel timeline, weather update, stickers, cheer link and review. One race.
 				</p>
 				<a
-					href="/plan/new"
+					href={resolve('/plan/new')}
 					class="mt-6 flex h-[52px] items-center justify-center rounded-[14px] bg-accent font-bold text-ink hover:bg-accent-soft"
 				>
 					Get Race Pass
@@ -46,7 +50,7 @@
 					Everything in Race Pass, unlimited races for 12 months.
 				</p>
 				<a
-					href="/plan/new"
+					href={resolve('/plan/new')}
 					class="mt-6 flex h-[52px] items-center justify-center rounded-[14px] border border-[#C9C9C1] font-bold hover:border-ink"
 				>
 					Get Season Pass

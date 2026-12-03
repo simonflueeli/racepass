@@ -1,6 +1,27 @@
 import { config } from './config';
 import { timeAt, type RunSim } from './run';
-import type { CheerSpot, Course } from './types';
+import type { CheerLabelKey, CheerNoteKey, CheerSpot, Course, EngineText } from './types';
+
+type Params = Record<string, string | number>;
+
+const LABEL_EN: Record<CheerLabelKey, (p: Params) => string> = {
+	swimExit: () => 'Swim exit',
+	bikeLoopEnd: (p) => `Bike, end of loop ${p.n}`,
+	backInTransition: () => 'Back in transition',
+	runLapEnd: (p) => `Run, end of lap ${p.n}`,
+	runLap: (p) => `Run, lap ${p.n}`,
+	runHalfway: () => 'Run, halfway',
+	finishLine: () => 'Finish line'
+};
+
+const NOTE_EN: Record<CheerNoteKey, (p: Params) => string> = {
+	swimExit: () => 'Where the swimmers run into transition',
+	waveNextLoop: () => 'Best spot to wave as they start the next loop',
+	offBikeOntoRun: () => 'Off the bike, onto the run',
+	aboutKmIn: (p) => `About ${p.km} km in`,
+	hardPart: () => 'The hard part, cheer loud',
+	beThereBy: (p) => `Be there by ${p.time}`
+};
 
 /** "HH:MM" start + seconds → "HH:MM" (wraps past midnight). */
 export function clockAdd(startTime: string, s: number): string {
@@ -30,12 +51,23 @@ export interface CheerInput {
 
 export function buildCheer(i: CheerInput): CheerSpot[] {
 	const spots: CheerSpot[] = [];
-	const add = (label: string, note: string, raceS: number) => {
+	const add = (
+		labelKey: EngineText<CheerLabelKey>,
+		noteKey: EngineText<CheerNoteKey>,
+		raceS: number
+	) => {
 		const s = Math.round(raceS);
-		spots.push({ label, note, raceS: s, clockTime: clockAdd(i.startTime, s) });
+		spots.push({
+			label: LABEL_EN[labelKey.key](labelKey.params ?? {}),
+			note: NOTE_EN[noteKey.key](noteKey.params ?? {}),
+			labelKey,
+			noteKey,
+			raceS: s,
+			clockTime: clockAdd(i.startTime, s)
+		});
 	};
 
-	add('Swim exit', 'Where the swimmers run into transition', i.swimS);
+	add({ key: 'swimExit' }, { key: 'swimExit' }, i.swimS);
 	const bikeStart = i.swimS + i.t1S;
 	const loopEnds: number[] = [];
 	for (let l = 1; l < i.bikeCourse.loops; l++) {
@@ -44,36 +76,43 @@ export function buildCheer(i: CheerInput): CheerSpot[] {
 	}
 	loopEnds.forEach((m, k) =>
 		add(
-			`Bike, end of loop ${k + 1}`,
-			'Best spot to wave as they start the next loop',
+			{ key: 'bikeLoopEnd', params: { n: k + 1 } },
+			{ key: 'waveNextLoop' },
 			bikeStart + timeAt(i.bikeAtM, i.bikeAtS, m)
 		)
 	);
 	const runStart = bikeStart + i.bikeS + i.t2S;
-	add('Back in transition', 'Off the bike, onto the run', bikeStart + i.bikeS);
+	add({ key: 'backInTransition' }, { key: 'offBikeOntoRun' }, bikeStart + i.bikeS);
 
 	const runAt = (m: number) => runStart + timeAt(i.run.atM, i.run.atS, m);
 	if (i.run.laps && i.run.laps > 1) {
 		for (let l = 1; l < i.run.laps; l++) {
 			const m = (i.runM * l) / i.run.laps;
-			add(`Run, end of lap ${l}`, `About ${Math.round(m / 1000)} km in`, runAt(m));
+			add(
+				{ key: 'runLapEnd', params: { n: l } },
+				{ key: 'aboutKmIn', params: { km: Math.round(m / 1000) } },
+				runAt(m)
+			);
 		}
 	} else if (i.assumedRunLaps && i.assumedRunLaps > 1 && !i.run.laps) {
 		const n = i.assumedRunLaps;
 		for (let l = 1; l <= n; l++) {
 			const m = (i.runM * l) / (n + 1);
 			add(
-				`Run, lap ${l}`,
-				l === n ? 'The hard part, cheer loud' : `About ${Math.round(m / 1000)} km in`,
+				{ key: 'runLap', params: { n: l } },
+				l === n ? { key: 'hardPart' } : { key: 'aboutKmIn', params: { km: Math.round(m / 1000) } },
 				runAt(m)
 			);
 		}
 	} else {
-		add('Run, halfway', 'The hard part, cheer loud', runAt(i.runM / 2));
+		add({ key: 'runHalfway' }, { key: 'hardPart' }, runAt(i.runM / 2));
 	}
 	add(
-		'Finish line',
-		`Be there by ${clockAdd(i.startTime, i.totalS - config.cheer.finishEarlyS)}`,
+		{ key: 'finishLine' },
+		{
+			key: 'beThereBy',
+			params: { time: clockAdd(i.startTime, i.totalS - config.cheer.finishEarlyS) }
+		},
 		i.totalS
 	);
 	return spots;

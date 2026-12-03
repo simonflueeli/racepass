@@ -8,7 +8,7 @@
  * Paid/free split: with access the stored plan is the full plan with forecast conditions; without
  * it only the free prediction is stored and only the finish delta is shown or emailed.
  */
-import { and, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import type { Db } from '../db/index.ts';
 import * as t from '../db/schema.ts';
 import type { EmailMessage } from '../email.ts';
@@ -39,6 +39,17 @@ import { zonedTimeToUtc } from '#lib/zone-date.ts';
 
 const DAY_MS = 24 * 3600 * 1000;
 
+/** Per-run caps so one run stays within the Worker's subrequest budget (D1, R2 and MET calls). */
+export const MAX_RACES_PER_RUN = 200;
+export const MAX_LOCATIONS_PER_RUN = 50;
+/** Candidate rows read from D1 before ordering (paid first, then by date). */
+const MAX_CANDIDATES = 1000;
+/** Default budget: below the 1000 subrequests of the paid Workers plan, with headroom. */
+export const DEFAULT_SUBREQUEST_BUDGET = 900;
+/** Rough subrequests of one race (queries, R2 reads, writes, email) and of one MET fetch + cache write. */
+const RACE_COST = 15;
+const FETCH_COST = 3;
+
 export interface WeatherJobDeps {
 	db: Db;
 	files: R2Bucket;
@@ -55,6 +66,12 @@ export interface WeatherJobDeps {
 	raceIds?: string[];
 	/** Ignore a fresh cache entry and fetch again (dev endpoint with a fixture). */
 	refresh?: boolean;
+	/** Estimated subrequests the run may use before it stops (default 900). */
+	subrequestBudget?: number;
+	/** False when the public origin is unknown (no BETTER_AUTH_URL): the forecast still runs, no emails. */
+	emailsEnabled?: boolean;
+	maxRaces?: number;
+	maxLocations?: number;
 }
 
 export type RaceOutcome =
@@ -66,6 +83,12 @@ export interface WeatherJobResult {
 	throttled: boolean;
 	plansUpdated: number;
 	emailsSent: number;
+	/** Races left for the next run because of the race cap or the subrequest budget. */
+	skippedRaces: number;
+	/** Locations served from the D1 cache only because the per-run location cap was reached. */
+	skippedLocations: number;
+	/** True when the run stopped early near the subrequest budget. */
+	budgetStop: boolean;
 }
 
 const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -80,7 +103,10 @@ export async function runWeatherJob(deps: WeatherJobDeps): Promise<WeatherJobRes
 		fetches: 0,
 		throttled: false,
 		plansUpdated: 0,
-		emailsSent: 0
+		emailsSent: 0,
+		skippedRaces: 0,
+		skippedLocations: 0,
+		budgetStop: false
 	};
 
 	// Race dates are local; ±1 day around the UTC range covers every zone, refined per race below.
@@ -93,22 +119,44 @@ export async function runWeatherJob(deps: WeatherJobDeps): Promise<WeatherJobRes
 		if (!deps.raceIds.length) return result;
 		filters.push(inArray(t.race.id, deps.raceIds));
 	}
-	const races = await db
+	const candidates = await db
 		.select()
 		.from(t.race)
 		.where(and(...filters))
+		.orderBy(asc(t.race.date), asc(t.race.id))
+		.limit(MAX_CANDIDATES)
 		.all();
+
+	// Paid races first (earliest race first within each group): free users keep their forecast
+	// card but can never starve paid ones when the caps bite.
+	const paid = await paidAccess(db, now);
+	const isPaid = (r: RaceRow) => paid.users.has(r.userId) || paid.races.has(r.id);
+	const races = [...candidates.filter(isPaid), ...candidates.filter((r) => !isPaid(r))];
+	const maxRaces = deps.maxRaces ?? MAX_RACES_PER_RUN;
+	const maxLocations = deps.maxLocations ?? MAX_LOCATIONS_PER_RUN;
+	const budget = deps.subrequestBudget ?? DEFAULT_SUBREQUEST_BUDGET;
 
 	const forecasts = new Map<string, Forecast | null>();
 	const getForecast = async (lat: number, lon: number) => {
 		const key = locationKey(lat, lon);
 		if (!forecasts.has(key)) {
-			forecasts.set(key, await loadForecast(deps, key, lat, lon, now, result));
+			// Beyond the location cap only the D1 cache is read; no MET request.
+			const allowFetch = forecasts.size < maxLocations;
+			if (!allowFetch) result.skippedLocations++;
+			forecasts.set(key, await loadForecast(deps, key, lat, lon, now, result, allowFetch));
 		}
 		return forecasts.get(key) ?? null;
 	};
 
+	let processed = 0;
 	for (const row of races) {
+		const used = 2 + processed * RACE_COST + result.fetches * FETCH_COST;
+		if (processed >= maxRaces || used + RACE_COST > budget) {
+			result.budgetStop = processed < maxRaces;
+			result.skippedRaces = races.length - processed;
+			break;
+		}
+		processed++;
 		try {
 			const outcome = await processRace(deps, row, now, getForecast, result);
 			result.races.push({ raceId: row.id, ...outcome });
@@ -123,7 +171,42 @@ export async function runWeatherJob(deps: WeatherJobDeps): Promise<WeatherJobRes
 			result.races.push({ raceId: row.id, outcome: 'error' });
 		}
 	}
+	console.log(
+		JSON.stringify({
+			event: 'weather_job_summary',
+			candidates: candidates.length,
+			processed,
+			skippedRaces: result.skippedRaces,
+			locations: forecasts.size,
+			skippedLocations: result.skippedLocations,
+			fetches: result.fetches,
+			budgetStop: result.budgetStop,
+			plansUpdated: result.plansUpdated,
+			emailsSent: result.emailsSent
+		})
+	);
 	return result;
+}
+
+/** Users with an active Season Pass and races with an active Race Pass (one query). */
+async function paidAccess(db: Db, now: number) {
+	const rows = await db
+		.select({
+			userId: t.entitlement.userId,
+			kind: t.entitlement.kind,
+			raceId: t.entitlement.raceId,
+			validUntil: t.entitlement.validUntil
+		})
+		.from(t.entitlement)
+		.where(eq(t.entitlement.status, 'active'))
+		.all();
+	const users = new Set<string>();
+	const races = new Set<string>();
+	for (const r of rows) {
+		if (r.kind === 'season_pass' && (r.validUntil ?? 0) > now) users.add(r.userId);
+		if (r.kind === 'race_pass' && r.raceId) races.add(r.raceId);
+	}
+	return { users, races };
 }
 
 /** Cached forecast when fresh; otherwise ask MET (conditional request) and update the cache. */
@@ -133,7 +216,8 @@ async function loadForecast(
 	lat: number,
 	lon: number,
 	now: number,
-	result: WeatherJobResult
+	result: WeatherJobResult,
+	allowFetch = true
 ): Promise<Forecast | null> {
 	const { db } = deps;
 	const cached = await db
@@ -143,7 +227,7 @@ async function loadForecast(
 		.get();
 	const cachedForecast = cached ? (JSON.parse(cached.forecastJson) as Forecast) : null;
 	if (cached && cached.expiresAt > now && !deps.refresh) return cachedForecast;
-	if (result.throttled) return cachedForecast;
+	if (result.throttled || !allowFetch) return cachedForecast;
 
 	result.fetches++;
 	const out = await fetchLocationforecast({
@@ -311,6 +395,7 @@ async function maybeEmail(
 	}
 ): Promise<'sent' | 'rate-limited' | 'failed' | undefined> {
 	const { db } = deps;
+	if (deps.emailsEnabled === false) return undefined;
 	const user = await db
 		.select({ email: t.user.email, weatherEmails: t.user.weatherEmails })
 		.from(t.user)

@@ -95,4 +95,45 @@ describe('parseGpx', () => {
 		expect(() => parseGpx('{"lat": 1}')).toThrow(/not a GPX/);
 		expect(() => parseGpx('<gpx version="1.1"></gpx>')).toThrow(/no track or route/);
 	});
+
+	it('rejects an unclosed comment', () => {
+		expect(() => parseGpx('<gpx><!-- never closed <trkpt lat="1" lon="1"/></gpx>')).toThrow(
+			/unclosed comment/
+		);
+	});
+
+	it('still reads CDATA names and prefixed tags', () => {
+		const xml = `<gpx:gpx><gpx:trk><gpx:name><![CDATA[A <b> & c]]></gpx:name><gpx:trkseg>
+<gpx:trkpt lat='1' lon='2'><gpx:ele>3</gpx:ele></gpx:trkpt></gpx:trkseg></gpx:trk></gpx:gpx>`;
+		const g = parseGpx(xml);
+		expect(g.name).toBe('A <b> & c');
+		expect(g.points).toEqual([{ lat: 1, lon: 2, ele: 3 }]);
+	});
+
+	// Adversarial ~5 MB inputs must not trigger super-linear regex behaviour.
+	const MB5 = 5 * 1024 * 1024;
+	const repeat = (unit: string) => unit.repeat(Math.ceil(MB5 / unit.length));
+	const valid = '<trkpt lat="1" lon="2"><ele>3</ele></trkpt>';
+	const cases: Record<string, string> = {
+		'unclosed comments': `<gpx>${repeat('<!--')}</gpx>`,
+		'unclosed CDATA in a name': `<gpx><metadata><name>${repeat('<![CDATA[')}</name></metadata>${valid}</gpx>`,
+		'unclosed trkpt': `<gpx>${repeat('<trkpt lat="1" lon="2">')}</gpx>`,
+		'unclosed ele': `<gpx><trk><trkseg><trkpt lat="1" lon="2">${repeat('<ele>')}</trkpt></trkseg></trk></gpx>`,
+		'unclosed attribute quotes': `<gpx><trkpt ${repeat('lat=" ')}></trkpt>${valid}</gpx>`,
+		'huge whitespace in attributes': `<gpx><trkpt lat${' '.repeat(MB5)}lon="2"></trkpt>${valid}</gpx>`,
+		'angle brackets without end': `<gpx><trk><name>${repeat('<')}</name>${valid}</trk></gpx>`,
+		'unclosed tags': `<gpx>${repeat('<trkpt ')}</gpx>`
+	};
+	for (const [name, xml] of Object.entries(cases)) {
+		it(`handles ${name} in well under 500 ms`, () => {
+			const t0 = performance.now();
+			try {
+				parseGpx(xml);
+			} catch {
+				// rejecting is fine
+			}
+			const ms = performance.now() - t0;
+			expect(ms).toBeLessThan(500);
+		});
+	}
 });

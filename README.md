@@ -111,6 +111,16 @@ enter those registrations in Stripe Tax, and file the returns. Get an accountant
 2. `npx wrangler r2 bucket create racepass-files`.
 3. Create an API token (Workers edit, D1 edit, R2 edit) and add it as the GitHub Actions secret
    `CLOUDFLARE_API_TOKEN` (and `CLOUDFLARE_ACCOUNT_ID`). Pushes to `main` then deploy via
-   `wrangler deploy`; without the secret the deploy job is skipped.
-4. Later milestones: apply migrations with `npx wrangler d1 migrations apply racepass --remote` and
-   uncomment the cron trigger in `wrangler.jsonc` when weather refresh ships.
+   `wrangler deploy`; without the secret the deploy job is skipped. The deploy job first runs
+   `npx wrangler d1 migrations apply racepass --remote` (the D1 `database_name` in
+   `wrangler.jsonc`), then `wrangler deploy`. The workflow has read-only `contents` permission and
+   its actions are pinned to commit SHAs (update the SHA and the version comment together).
+4. `BETTER_AUTH_URL` must be set on the Worker: without it the weather cron still refreshes
+   forecasts but sends no emails (the links would be broken) and logs an error.
+
+**No `workers.dev` or preview URLs.** `wrangler.jsonc` sets `workers_dev: false` and
+`preview_urls: false`, because a preview of this Worker would use the production D1, R2 and
+secrets. Staging later: add an `env.staging` block to `wrangler.jsonc` with its own `name`, D1
+database, R2 bucket and vars (nothing is inherited for bindings), create those resources and set
+its secrets with `npx wrangler secret put <NAME> --env staging`, apply migrations with
+`--env staging`, and only there set `workers_dev: true`.

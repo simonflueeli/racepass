@@ -36,6 +36,8 @@ export interface Draft {
 	race: RaceDetails;
 	bikeGpx: GpxFile | null;
 	runGpx: GpxFile | null;
+	/** Manual bike loop count (1-6); null/undefined = auto-detect. */
+	bikeLoops?: number | null;
 	/** Aid stations after user edits; null = use the ones found in the GPX. */
 	aidStations: AidStation[] | null;
 	athlete: AthleteDraft | null;

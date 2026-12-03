@@ -2,7 +2,13 @@ import { error, json } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { getDb, getFiles } from '#lib/server/db/index.ts';
 import { getOwnedRace, requireUser } from '#lib/server/guards.ts';
-import { aidStationsFor, deleteRace, latestPlan, patchRace } from '#lib/server/races.ts';
+import {
+	aidStationsFor,
+	deleteRace,
+	latestPlan,
+	patchRace,
+	runAidStationsFor
+} from '#lib/server/races.ts';
 import { patchRaceSchema } from '#lib/race-schema.ts';
 
 export const GET: RequestHandler = async (event) => {
@@ -13,6 +19,7 @@ export const GET: RequestHandler = async (event) => {
 	return json({
 		race,
 		aidStations: await aidStationsFor(db, race.bikeCourseId),
+		runAidStations: await runAidStationsFor(getFiles(), user.id, race),
 		plan: plan && {
 			version: plan.version,
 			engineVersion: plan.engineVersion,

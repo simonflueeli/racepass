@@ -1,7 +1,9 @@
 /** Request schemas for the races API (shared by client and server). */
 import { z } from 'zod';
 
-import { MAX_GPX_BYTES } from '#lib/plan-flow.ts';
+import { MAX_GPX_BYTES, MAX_LOOPS } from '#lib/plan-flow.ts';
+import { MAX_AID_LABEL, MAX_AID_STATIONS } from '#lib/aid-stations.ts';
+
 /** Whole request: two GPX files plus JSON overhead. */
 export const MAX_BODY_BYTES = 2 * MAX_GPX_BYTES + 256 * 1024;
 
@@ -17,10 +19,10 @@ const raceName = z.string().trim().max(120);
 
 const aidStation = z.object({
 	atM: z.number().finite().min(0).max(1_000_000),
-	label: z.string().trim().min(1).max(80),
+	label: z.string().trim().min(1).max(MAX_AID_LABEL),
 	source: z.enum(['gpx', 'user'])
 });
-export const aidStationsSchema = z.array(aidStation).max(100);
+export const aidStationsSchema = z.array(aidStation).max(MAX_AID_STATIONS);
 
 const raceDetails = z.object({
 	name: raceName,
@@ -52,6 +54,8 @@ export const createRaceSchema = z
 		race: raceDetails,
 		bikeGpx: gpxFile,
 		runGpx: gpxFile.nullable().default(null),
+		/** Manual loop count for the bike course; null = auto-detect. */
+		bikeLoops: z.number().int().min(1).max(MAX_LOOPS).nullable().default(null),
 		aidStations: aidStationsSchema.nullable().default(null),
 		athlete: z.object({ goal, inputs: athleteInputsSchema })
 	})
@@ -69,7 +73,8 @@ export const patchRaceSchema = z
 		name: raceName.min(1).optional(),
 		date: isoDate.optional(),
 		startTime: startTime.optional(),
-		aidStations: aidStationsSchema.optional()
+		aidStations: aidStationsSchema.optional(),
+		runAidStations: aidStationsSchema.optional()
 	})
 	.strict()
 	.refine((v) => Object.keys(v).length > 0, { message: 'Nothing to change' });

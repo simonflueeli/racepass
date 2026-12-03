@@ -16,6 +16,9 @@ export const load: PageServerLoad = async (event) => {
 	const plan = await latestPlan(db, race.id);
 	if (!plan) error(404, 'Race not found');
 	const course = await readCourse(getFiles(), profileKey(user.id, race.bikeCourseId));
+	const runCourse = race.runCourseId
+		? await readCourse(getFiles(), profileKey(user.id, race.runCourseId))
+		: null;
 	return {
 		race: {
 			id: race.id,
@@ -30,6 +33,8 @@ export const load: PageServerLoad = async (event) => {
 		prediction: freePrediction(JSON.parse(plan.outputJson) as Prediction),
 		planVersion: plan.version,
 		aidStations: await aidStationsFor(db, race.bikeCourseId),
+		runAidStations: runCourse?.aidStations ?? null,
+		runDistanceM: runCourse?.distanceM ?? null,
 		course: course && {
 			distanceM: course.distanceM,
 			gainM: course.gainM,
